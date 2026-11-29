@@ -59,7 +59,13 @@ from curio.harness_enrichment import (
 )
 from curio.recommender import BookRecommender
 from curio.storage import LibraryRepository
-from curio.tagging import BookTagger
+from curio.tagging import (
+    BookTagOutput,
+    BookTagger,
+    ControlledTag,
+    OpenTopic,
+    create_book_tagging_agent,
+)
 from curio.taxonomy import (
     CONTROLLED_VOCABULARIES,
     DIMENSION_LABELS,
@@ -82,6 +88,10 @@ __all__ = [
     "Recommendation",
     "RecommendationFilter",
     "TagSuggestion",
+    "BookTagOutput",
+    "ControlledTag",
+    "OpenTopic",
+    "create_book_tagging_agent",
     "BookTagger",
     "BookRecommender",
     "LibraryRepository",

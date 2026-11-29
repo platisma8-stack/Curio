@@ -211,7 +211,10 @@ def cmd_schema(_repo: LibraryRepository, args: argparse.Namespace) -> int:
 
 
 def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
-    tagger = BookTagger()
+    tagger = BookTagger(
+        model=args.model or "auto",
+        reasoning_effort=args.reasoning_effort,
+    )
     book_id = args.id or repo.next_book_id()
     initial_tags = tagger.normalize_tags(_parse_csv(args.tags))
 
@@ -331,7 +334,10 @@ def cmd_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
 
 
 def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
-    tagger = BookTagger()
+    tagger = BookTagger(
+        model=args.model or "auto",
+        reasoning_effort=args.reasoning_effort,
+    )
     corpus = repo.list_books()
     targets = [repo.get_book(args.book_id)] if args.book_id else corpus
 
@@ -389,13 +395,7 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 )
 
             if args.apply:
-                tagger.auto_tag_book(
-                    book=book,
-                    corpus=corpus,
-                    max_tags=args.max_tags,
-                    min_score=args.min_score,
-                    overwrite=args.overwrite,
-                )
+                tagger.apply_suggestions(book, suggestions, overwrite=args.overwrite)
                 repo.upsert_book(book)
                 changed = True
     finally:
@@ -679,6 +679,33 @@ def _add_filter_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_harness_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--cache-db",
+        type=Path,
+        default=DEFAULT_CACHE_DB_PATH,
+        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
+    )
+    parser.add_argument(
+        "--model",
+        help="Pydantic AI 模型（同时驱动线上简介提取与 LLM 结构化打标，如 openai:gpt-6.1-terra / router / auto）",
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
+    )
+    parser.add_argument(
+        "--no-web-research",
+        action="store_true",
+        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
+    )
+    parser.add_argument(
+        "--google-api-key",
+        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="curio",
@@ -747,30 +774,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="若线上图书数据库未查询到有效简介则报错中止",
     )
-    p_add.add_argument(
-        "--cache-db",
-        type=Path,
-        default=DEFAULT_CACHE_DB_PATH,
-        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
-    )
-    p_add.add_argument(
-        "--model",
-        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
-    )
-    p_add.add_argument(
-        "--reasoning-effort",
-        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
-        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
-    )
-    p_add.add_argument(
-        "--no-web-research",
-        action="store_true",
-        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
-    )
-    p_add.add_argument(
-        "--google-api-key",
-        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
-    )
+    _add_harness_arguments(p_add)
     p_add.set_defaults(func=cmd_add_book)
 
     p_tag = sub.add_parser("tag", help="手动编辑与校验图书标签")
@@ -803,30 +807,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="若线上图书数据库未查询到有效简介则报错中止",
     )
-    p_auto.add_argument(
-        "--cache-db",
-        type=Path,
-        default=DEFAULT_CACHE_DB_PATH,
-        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
-    )
-    p_auto.add_argument(
-        "--model",
-        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
-    )
-    p_auto.add_argument(
-        "--reasoning-effort",
-        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
-        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
-    )
-    p_auto.add_argument(
-        "--no-web-research",
-        action="store_true",
-        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
-    )
-    p_auto.add_argument(
-        "--google-api-key",
-        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
-    )
+    _add_harness_arguments(p_auto)
     p_auto.set_defaults(func=cmd_auto_tag)
 
     p_rate = sub.add_parser("rate", help="记录读者对图书的评分（1.0~5.0）")
@@ -911,34 +892,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="配合 --write-description 使用的简介列表头名称（默认: 内容简介）",
     )
     p_excel.add_argument(
-        "--cache-db",
-        type=Path,
-        default=DEFAULT_CACHE_DB_PATH,
-        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
-    )
-    p_excel.add_argument(
         "--audit-log",
         type=Path,
         help="可选：输出结构化 JSON 审计日志路径（记录每本书的线上工具调用、HTTP 状态码、错误与耗时）",
     )
-    p_excel.add_argument(
-        "--model",
-        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
-    )
-    p_excel.add_argument(
-        "--reasoning-effort",
-        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
-        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
-    )
-    p_excel.add_argument(
-        "--no-web-research",
-        action="store_true",
-        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
-    )
-    p_excel.add_argument(
-        "--google-api-key",
-        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
-    )
+    _add_harness_arguments(p_excel)
     p_excel.set_defaults(func=cmd_tag_excel)
 
     p_lookup = sub.add_parser(
@@ -954,34 +912,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="忽略本地缓存，强制重新向线上数据库发起查询",
     )
     p_lookup.add_argument(
-        "--cache-db",
-        type=Path,
-        default=DEFAULT_CACHE_DB_PATH,
-        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
-    )
-    p_lookup.add_argument(
         "--audit-log",
         type=Path,
         help="可选：输出本次查询的结构化 JSON 审计日志路径",
     )
-    p_lookup.add_argument(
-        "--model",
-        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
-    )
-    p_lookup.add_argument(
-        "--reasoning-effort",
-        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
-        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
-    )
-    p_lookup.add_argument(
-        "--no-web-research",
-        action="store_true",
-        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
-    )
-    p_lookup.add_argument(
-        "--google-api-key",
-        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
-    )
+    _add_harness_arguments(p_lookup)
     p_lookup.set_defaults(func=cmd_lookup)
 
     return parser

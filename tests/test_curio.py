@@ -10,6 +10,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from pydantic import ValidationError
+from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
 from curio.cli import main as cli_main
 from curio.enrichment import BookMetadataFetcher
 from curio.models import (
@@ -26,7 +30,7 @@ from curio.sample_data import (
     create_sample_readers,
 )
 from curio.storage import LibraryRepository
-from curio.tagging import BookTagger
+from curio.tagging import BookTagOutput, BookTagger
 from curio.taxonomy import (
     export_taxonomy_json_schema,
     format_academic_summary,
@@ -146,6 +150,100 @@ class TestBookTagger(unittest.TestCase):
         self.assertIn("ib", dim_stats)
         self.assertTrue(len(dim_stats["ib"]) > 0)
         self.assertTrue(len(dim_stats["readability"]) > 0)
+
+    def test_llm_structured_tagging_schema_evidence_and_guardrail(self) -> None:
+        # 1) 受控枚举强校验：拒绝词表外乱造标签
+        with self.assertRaises(ValidationError):
+            BookTagOutput.model_validate(
+                {
+                    "controlled_tags": [
+                        {"tag": "词表外乱造标签", "confidence": 0.9, "evidence": "原文"}
+                    ]
+                }
+            )
+
+        # 2) 正常结构化输出：证据绑定、阈值过滤、开放微主题与安全分级复核
+        def fake_tagger_llm(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        tool_name=info.output_tools[0].name,
+                        args={
+                            "insufficient_context": False,
+                            "content_advisory": "高年级慎读",
+                            "advisory_evidence": "描写极权监控与社会压迫",
+                            "controlled_tags": [
+                                {"tag": "G9-G10", "confidence": 0.92, "evidence": "面向高中读者思考社会制度"},
+                                {"tag": "反乌托邦", "confidence": 0.95, "evidence": "极权监控下的未来社会"},
+                                {"tag": "公平与发展", "confidence": 0.85, "evidence": "质疑制度公正与自由"},
+                                {"tag": "深沉思辨", "confidence": 0.80, "evidence": "引发对权力与人性的深刻反思"},
+                                # 无原文依据与低置信度标签应被过滤
+                                {"tag": "幽默搞笑", "confidence": 0.90, "evidence": "   "},
+                                {"tag": "奇幻魔法", "confidence": 0.10, "evidence": "微弱线索"},
+                            ],
+                            "micro_topics": [
+                                {"tag": "极权监控", "confidence": 0.88, "evidence": "描写极权监控与社会压迫"},
+                            ],
+                        },
+                    )
+                ]
+            )
+
+        tagger = BookTagger(model=FunctionModel(fake_tagger_llm, model_name="mock-tag-llm"))
+        book = Book(
+            id="t_llm",
+            title="1984",
+            author="George Orwell",
+            language="英文原版",
+            description="一部描写极权监控与社会压迫、引发对权力与人性深刻反思的未来社会小说。",
+            readability=ReadabilityProfile(lexile="HL640L"),
+        )
+        suggestions = tagger.auto_tag_book(book, max_tags=8, min_score=0.25)
+        by_tag = {s.tag: s for s in suggestions}
+
+        self.assertIn("反乌托邦", by_tag)
+        self.assertEqual(by_tag["反乌托邦"].matched_keywords, ("极权监控下的未来社会",))
+        self.assertIn("极权监控", book.subjects.micro_topics)
+        self.assertIn("公平与发展", book.ib.myp_global_contexts)
+        self.assertIn("深沉思辨", book.experience.moods)
+        self.assertIn("Hi-Lo(高兴趣低难度)", by_tag)
+        self.assertNotIn("幽默搞笑", by_tag)
+        self.assertNotIn("奇幻魔法", by_tag)
+        self.assertEqual(book.readability.content_advisory, "高年级慎读")
+        self.assertTrue(by_tag["高年级慎读"].needs_review)
+        self.assertEqual(tagger.validate_book_controlled_tags(book), [])
+
+    def test_llm_structured_tagging_refusal_and_empty_description(self) -> None:
+        calls = 0
+
+        def refusing_llm(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            nonlocal calls
+            calls += 1
+            return ModelResponse(
+                parts=[
+                    ToolCallPart(
+                        tool_name=info.output_tools[0].name,
+                        args={
+                            "insufficient_context": True,
+                            "controlled_tags": [
+                                {"tag": "硬核科幻", "confidence": 0.9, "evidence": "臆测"}
+                            ],
+                        },
+                    )
+                ]
+            )
+
+        tagger = BookTagger(model=FunctionModel(refusing_llm, model_name="mock-refuse-llm"))
+
+        # 空简介直接跳过 LLM 调用
+        empty_book = Book(id="t_empty", title="无简介书", author="作者", description="")
+        self.assertEqual(tagger.suggest_tags(empty_book), [])
+        self.assertEqual(calls, 0)
+
+        # 低信息量营销简介由 LLM 显式拒答，不输出臆测标签
+        fluff_book = Book(id="t_fluff", title="神秘畅销书", author="作者", description="全球热销百万册，年度必读！")
+        self.assertEqual(tagger.suggest_tags(fluff_book), [])
+        self.assertEqual(calls, 1)
 
 
 class TestK12BookRecommender(unittest.TestCase):
