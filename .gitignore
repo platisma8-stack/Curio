@@ -10,8 +10,19 @@ __pycache__/
 dist/
 build/
 
+# Local SQLite metadata caches & generated outputs
+.cache/
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+audit*.json
+*_tagged.xlsx
+~$*.xlsx
+
 # IDE & OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+.env

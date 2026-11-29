@@ -1,6 +1,6 @@
 # Curio 奇阅 —— IB K-12 图书馆六维打标签与安全分级推荐系统
 
-**Curio（奇阅）** 是一个专为 **IB（PYP / MYP / DP / CP）国际学校 K-12 双语图书馆** 从零构建的纯 Python（核心零第三方依赖）图书多维标签管理与推荐系统。
+**Curio（奇阅）** 是一个专为 **IB（PYP / MYP / DP / CP）国际学校 K-12 双语图书馆** 构建的图书多维标签管理与推荐系统，基于 **Pydantic AI (`pydantic-ai` + `pydantic-ai-harness`)** 驱动线上公共图书数据库简介提取、防幻觉校验与六维自动打标。
 
 针对传统排架分类（中图法 / DDC）难以支撑跨龄个性化推荐与探究教学的痛点，系统围绕 **K-12 跨龄心智保护**、**IB 概念驱动课程映射** 与 **多语种阶梯阅读习得** 构建了完整的六维标签架构与混合推荐引擎。
 
@@ -34,8 +34,7 @@ Curio/
 ├── pyproject.toml
 ├── README.md
 ├── data/
-│   ├── Book Data Sample.xlsx # 图书馆编目 Excel 示例文件（中英文书目、索书号与馆藏地）
-│   └── library.json          # 内置 24 本 IB K-12 全学段馆藏、6 位师生画像与评分数据
+│   └── Book Data Sample.xlsx # 图书馆编目 Excel 参考信息表（中英文书目、ISBN、索书号与馆藏地）
 ├── src/
 │   └── curio/
 │       ├── __init__.py
@@ -43,15 +42,19 @@ Curio/
 │       ├── taxonomy.py       # 六维受控词表、蓝思解析、安全护栏规则、角色视图与 JSON Schema
 │       ├── models.py         # Book 六维模型、ReaderProfile、RecommendationFilter 等
 │       ├── text_utils.py     # 中英文分词、TF-IDF 向量化与余弦相似度
-│       ├── tagging.py        # 多维归一化、受控词表校验与冷启动自动打标引擎
-│       ├── excel.py          # 纯 Python .xlsx 批量读取、索书号/馆藏地解析与标签列回写工具
-│       ├── recommender.py    # 安全护栏、i+1语言进阶、丛书续推、五域TF-IDF与协同过滤推荐
-│       ├── sample_data.py    # 覆盖 KG / PYP / MYP / DP 的双语馆藏与师生画像示例
-│       ├── storage.py        # JSON 持久化与多维检索仓库
-│       └── cli.py            # 命令行交互工具 (curio)
+│       ├── tagging.py            # 多维归一化、受控词表校验与冷启动自动打标引擎
+│       ├── enrichment.py         # 编目脏数据清洗、多源公共图书数据库 Provider 与可选缓存
+│       ├── harness_enrichment.py # 基于 pydantic-ai + pydantic-ai-harness 的线上简介提取 Agent 与护栏
+│       ├── excel.py              # 纯 Python .xlsx 批量读取、索书号/馆藏地解析与标签/简介列回写工具
+│       ├── recommender.py        # 安全护栏、i+1语言进阶、丛书续推、五域TF-IDF与协同过滤推荐
+│       ├── sample_data.py        # 覆盖 KG / PYP / MYP / DP 的双语馆藏与师生画像示例
+│       ├── storage.py            # JSON 持久化与多维检索仓库
+│       └── cli.py                # 命令行交互工具 (curio)
 └── tests/
-    ├── test_curio.py         # 全面覆盖六维标签、护栏防错配、丛书续推与 CLI 的测试套件
-    └── test_excel.py         # 覆盖 .xlsx 读写保真、索书号解析与批量打标导出的测试套件
+    ├── test_curio.py              # 全面覆盖六维标签、护栏防错配、丛书续推与 CLI 的测试套件
+    ├── test_excel.py              # 覆盖 .xlsx 读写保真、索书号解析与批量打标导出的测试套件
+    ├── test_enrichment.py         # 覆盖编目清洗、多源瀑布流、缓存与打标集成的离线测试套件
+    └── test_harness_enrichment.py # 覆盖 pydantic-ai-harness 护栏、工具预算、错误降级与打标集成测试
 ```
 
 ---
@@ -103,8 +106,20 @@ py -m curio list --tok --grade G11 --view academic
 # 录入新书并自动推断六维标签与护栏复核提示
 py -m curio add-book --title "海洋微塑料追踪" --author "林海" --lexile "HL650L" --pages 160 --description "初中生合作研究海洋生态与塑料污染的科学探究故事" --auto-tag
 
-# 批量处理图书 Excel（保留原表格式与内容，在最后一列后新增一列「标签」列）
-py -m curio tag-excel "data/Book Data Sample.xlsx" -o "data/Book Data Sample_tagged.xlsx"
+# 通过 ISBN / 书名 / 作者在线提取书籍简介（支持 Google Books / Open Library / Wikipedia + SQLite 缓存）
+py -m curio lookup --isbn "978-0-06-085052-4" --title "Brave New World" --author "Huxley, Aldous, 1894-1963."
+
+# 录入新书时自动强制访问线上数据库获取简介、页数与出版年份后再打标
+py -m curio add-book --title "Brave New World" --author "Aldous Huxley" --isbn "978-0-06-085052-4" --auto-tag
+
+# 批量处理 data/ 中的参考 Excel（默认通过 pydantic-ai-harness 强制访问多源线上数据库提取简介后打标，可输出审计日志）
+uv run curio tag-excel -o "data/Book Data Sample_tagged.xlsx" --write-description --audit-log "audit.json"
+
+# 指定外部 LLM 模型与推理强度驱动 pydantic-ai-harness（自动加载 .env 并兼容 OPENAI_API_BASE / CURIO_AGENT_MODEL / CURIO_REASONING_EFFORT）
+uv run curio tag-excel "data/Book Data Sample.xlsx" -o "data/Book Data Sample_tagged.xlsx" --write-description --model "openai:gpt-6.1-terra" --reasoning-effort high
+
+# 单本在线查询调试（输出 Harness 模型、工具调用轨迹与可选审计日志）
+uv run curio lookup --isbn "978-0-06-085052-4" --title "Brave New World" --author "Huxley, Aldous, 1894-1963." --model "openai:gpt-6.1-terra" --reasoning-effort high
 
 # 自定义标签列名与分组视图格式（flat / grouped / junior）
 py -m curio tag-excel "data/Book Data Sample.xlsx" --tag-column "Curio标签" --tag-format grouped
