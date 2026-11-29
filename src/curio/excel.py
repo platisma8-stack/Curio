@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -19,6 +21,11 @@ from xml.dom import minidom
 import xml.etree.ElementTree as ET
 import zipfile
 
+from curio.enrichment import (
+    DEFAULT_CACHE_DB_PATH,
+    BookMetadataFetcher,
+)
+from curio.harness_enrichment import BookMetadataHarness, HarnessLookupTrace
 from curio.models import (
     Book,
     FormatEffortProfile,
@@ -41,6 +48,32 @@ _LATIN_RE = re.compile(r"[A-Za-z]")
 _DDC_RE = re.compile(r"(?<![A-Za-z0-9])(\d{3})(?:\.(\d+))?(?![0-9])")
 _CLC_RE = re.compile(r"^([A-Z]{1,2})(\d+(?:\.\d+)?)")
 _YEAR_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
+
+DEFAULT_DATA_DIR = Path("data")
+
+
+def find_reference_excel(data_dir: str | Path = DEFAULT_DATA_DIR) -> Path:
+    """从 ``data`` 目录中定位作为参考信息的原始书籍 Excel（.xlsx）表格。
+
+    会自动忽略临时锁文件（``~$*.xlsx``）以及已生成的打标输出文件（``*_tagged.xlsx``）。
+    """
+    directory = Path(data_dir)
+    if not directory.exists() or not directory.is_dir():
+        raise FileNotFoundError(f"参考数据目录不存在: {directory}")
+
+    candidates = sorted(
+        p
+        for p in directory.glob("*.xlsx")
+        if not p.name.startswith("~$") and not p.stem.lower().endswith("_tagged")
+    )
+    if not candidates:
+        raise FileNotFoundError(
+            f"在参考目录 {directory} 中未找到原始书籍 Excel（.xlsx）表格。"
+        )
+    for cand in candidates:
+        if cand.name.lower() == "book data sample.xlsx":
+            return cand
+    return candidates[0]
 
 # Excel 常见中英文表头别名映射（归一化后匹配）
 _COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
@@ -173,6 +206,11 @@ class ExcelBookTagEntry:
     tags: tuple[str, ...]
     formatted_tags: str
     needs_review: bool = False
+    description: str = ""
+    description_source: str | None = None
+    online_lookup_attempted: bool = True
+    diagnostic_summary: str = ""
+    audit_record: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +226,10 @@ class ExcelTaggingResult:
     total_rows: int
     tagged_rows: int
     entries: tuple[ExcelBookTagEntry, ...] = field(default_factory=tuple)
+    enriched_rows: int = 0
+    description_column: str | None = None
+    description_column_letter: str | None = None
+    audit_log_path: Path | None = None
 
 
 # ============================================================================
@@ -561,21 +603,23 @@ def _ensure_column_width(
     cols_el.appendChild(new_col)
 
 
-def write_xlsx_with_added_column(
+def write_xlsx_with_added_columns(
     input_path: str | Path,
     output_path: str | Path,
-    column_header: str,
-    row_values: dict[int, str],
+    columns: Sequence[tuple[str, dict[int, str], float]],
     *,
     sheet: str | int | None = None,
     header_row: int = 1,
     overwrite_existing_column: bool = True,
-    column_width: float = 48.0,
-) -> tuple[str, int, str]:
-    """在原 `.xlsx` 工作表末尾新增（或更新同名）一列并写出到 `output_path`。
+) -> tuple[str, list[tuple[int, str]]]:
+    """在原 `.xlsx` 工作表末尾一次性新增（或更新同名）多列并写出到 `output_path`。
 
-    返回 `(sheet_name, target_col_index, target_col_letter)`。
+    参数 ``columns`` 每项为 ``(column_header, row_values, column_width)``。
+    返回 ``(sheet_name, [(col_index, col_letter), ...])``。
     """
+    if not columns:
+        raise ValueError("columns 不能为空")
+
     src = Path(input_path)
     dst = Path(output_path)
 
@@ -607,10 +651,9 @@ def write_xlsx_with_added_column(
     row_map: dict[int, minidom.Element] = {}
     max_col = 0
     max_row = header_row
-    existing_target_col: int | None = None
     header_style_id: str | None = None
 
-    # 扫描表头与现有数据行，定位最后一列、表头样式及可能已存在的同名标签列
+    # 扫描表头与现有数据行，定位最后一列、表头样式及可能已存在的同名列
     ws_et_root = ET.fromstring(ws_bytes)
     header_texts: dict[int, str] = {}
     for row_et in ws_et_root.findall(f".//{{{_MAIN_NS}}}sheetData/{{{_MAIN_NS}}}row"):
@@ -639,19 +682,8 @@ def write_xlsx_with_added_column(
                     if style_val:
                         header_style_id = style_val
 
-    target_header_norm = column_header.strip().lower()
-    if overwrite_existing_column:
-        for col_idx, text in sorted(header_texts.items()):
-            if text.lower() == target_header_norm:
-                existing_target_col = col_idx
-                break
-
-    target_col = existing_target_col if existing_target_col is not None else (max_col + 1)
-    target_letter = column_index_to_letter(target_col)
-
     sst_writer = _SharedStringWriter(shared_strings_raw) if shared_strings_raw is not None else None
 
-    # 写入表头单元格
     header_row_el = row_map.get(header_row)
     if header_row_el is None:
         header_row_el = ws_doc.createElement("row")
@@ -659,34 +691,58 @@ def write_xlsx_with_added_column(
         sheet_data_el.insertBefore(header_row_el, sheet_data_el.firstChild)
         row_map[header_row] = header_row_el
 
-    header_cell = _build_cell_element(
-        ws_doc,
-        f"{target_letter}{header_row}",
-        column_header,
-        style_id=header_style_id,
-        sst_writer=sst_writer,
-    )
-    _upsert_row_cell(header_row_el, target_col, header_cell)
+    written_columns: list[tuple[int, str]] = []
+    highest_col = max_col
 
-    # 写入各数据行的标签值
-    for row_num, val in sorted(row_values.items()):
-        max_row = max(max_row, row_num)
-        row_el = row_map.get(row_num)
-        if row_el is None:
-            row_el = ws_doc.createElement("row")
-            row_el.setAttribute("r", str(row_num))
-            sheet_data_el.appendChild(row_el)
-            row_map[row_num] = row_el
-        cell = _build_cell_element(
+    for column_header, row_values, column_width in columns:
+        target_header_norm = column_header.strip().lower()
+        existing_target_col: int | None = None
+        if overwrite_existing_column:
+            for col_idx, text in sorted(header_texts.items()):
+                if text.lower() == target_header_norm:
+                    existing_target_col = col_idx
+                    break
+
+        if existing_target_col is not None:
+            target_col = existing_target_col
+        else:
+            highest_col += 1
+            target_col = highest_col
+        header_texts[target_col] = column_header.strip()
+        highest_col = max(highest_col, target_col)
+        target_letter = column_index_to_letter(target_col)
+        written_columns.append((target_col, target_letter))
+
+        # 写入表头单元格
+        header_cell = _build_cell_element(
             ws_doc,
-            f"{target_letter}{row_num}",
-            val,
+            f"{target_letter}{header_row}",
+            column_header,
+            style_id=header_style_id,
             sst_writer=sst_writer,
         )
-        _upsert_row_cell(row_el, target_col, cell)
+        _upsert_row_cell(header_row_el, target_col, header_cell)
 
-    _update_worksheet_dimension(ws_root, target_col, max_row)
-    _ensure_column_width(ws_doc, ws_root, sheet_data_el, target_col, width=column_width)
+        # 写入各数据行的值
+        for row_num, val in sorted(row_values.items()):
+            max_row = max(max_row, row_num)
+            row_el = row_map.get(row_num)
+            if row_el is None:
+                row_el = ws_doc.createElement("row")
+                row_el.setAttribute("r", str(row_num))
+                sheet_data_el.appendChild(row_el)
+                row_map[row_num] = row_el
+            cell = _build_cell_element(
+                ws_doc,
+                f"{target_letter}{row_num}",
+                val,
+                sst_writer=sst_writer,
+            )
+            _upsert_row_cell(row_el, target_col, cell)
+
+        _ensure_column_width(ws_doc, ws_root, sheet_data_el, target_col, width=column_width)
+
+    _update_worksheet_dimension(ws_root, highest_col, max_row)
 
     updated_ws_bytes = ws_doc.toxml(encoding="utf-8")
     updated_sst_bytes = sst_writer.to_bytes() if sst_writer is not None else None
@@ -716,6 +772,33 @@ def write_xlsx_with_added_column(
             os.unlink(tmp_name)
         raise
 
+    return sheet_name, written_columns
+
+
+def write_xlsx_with_added_column(
+    input_path: str | Path,
+    output_path: str | Path,
+    column_header: str,
+    row_values: dict[int, str],
+    *,
+    sheet: str | int | None = None,
+    header_row: int = 1,
+    overwrite_existing_column: bool = True,
+    column_width: float = 48.0,
+) -> tuple[str, int, str]:
+    """在原 `.xlsx` 工作表末尾新增（或更新同名）一列并写出到 `output_path`。
+
+    返回 `(sheet_name, target_col_index, target_col_letter)`。
+    """
+    sheet_name, written = write_xlsx_with_added_columns(
+        input_path=input_path,
+        output_path=output_path,
+        columns=[(column_header, row_values, column_width)],
+        sheet=sheet,
+        header_row=header_row,
+        overwrite_existing_column=overwrite_existing_column,
+    )
+    target_col, target_letter = written[0]
     return sheet_name, target_col, target_letter
 
 
@@ -1202,6 +1285,8 @@ def _tag_single_row(
     min_score: float,
     tag_format: str,
     separator: str,
+    metadata_fetcher: BookMetadataHarness | BookMetadataFetcher,
+    require_online_description: bool = False,
 ) -> ExcelBookTagEntry | None:
     def _cell(field_name: str) -> str:
         col_idx = col_map.get(field_name)
@@ -1213,7 +1298,7 @@ def _tag_single_row(
         title = f"{title}: {subtitle}" if title else subtitle
 
     author = _cell("author")
-    description = _cell("description")
+    reference_description = _cell("description")
     isbn = _cell("isbn") or None
     call_number = _cell("call_number")
     sublocation = _cell("sublocation")
@@ -1227,8 +1312,33 @@ def _tag_single_row(
     raw_existing_tags = _cell("existing_tags")
 
     # 跳过整行无核心图书信息的空行
-    if not any((title, author, description, call_number, isbn)):
+    if not any((title, author, reference_description, call_number, isbn)):
         return None
+
+    # 强制访问线上图书数据库获取书籍简介；Excel 中的行字段仅作为参考信息
+    description = reference_description
+    description_source: str | None = None
+    diagnostic_summary = ""
+    trace: HarnessLookupTrace | None = None
+    if isinstance(metadata_fetcher, BookMetadataHarness):
+        trace = metadata_fetcher.lookup_with_trace(title=title, author=author, isbn=isbn)
+        enriched = trace.metadata
+        diagnostic_summary = trace.failure_summary()
+    else:
+        enriched = metadata_fetcher.fetch(title=title, author=author, isbn=isbn)
+
+    if enriched is not None:
+        description = enriched.description
+        description_source = enriched.source
+        if pages is None and enriched.page_count:
+            pages = enriched.page_count
+        if year is None and enriched.published_year:
+            year = enriched.published_year
+    elif require_online_description:
+        raise LookupError(
+            f"第 {row.row_number} 行《{title or '(未命名图书)'}》（ISBN: {isbn or '无'}）"
+            "未能从线上图书数据库获取到有效简介。"
+        )
 
     language = (
         tagger.normalize_tag(raw_language)
@@ -1323,6 +1433,18 @@ def _tag_single_row(
         separator=separator,
     )
 
+    audit_record: dict[str, Any] | None = None
+    if trace is not None:
+        audit_record = {
+            "row_number": row.row_number,
+            "title": book.title,
+            "author": book.author,
+            "isbn": isbn,
+            "tags": list(capped_tags),
+            "needs_review": needs_review,
+            **trace.to_audit_dict(),
+        }
+
     return ExcelBookTagEntry(
         row_number=row.row_number,
         title=book.title,
@@ -1330,11 +1452,16 @@ def _tag_single_row(
         tags=tuple(capped_tags),
         formatted_tags=formatted,
         needs_review=needs_review,
+        description=description,
+        description_source=description_source,
+        online_lookup_attempted=True,
+        diagnostic_summary=diagnostic_summary,
+        audit_record=audit_record,
     )
 
 
 def tag_excel_books(
-    input_path: str | Path,
+    input_path: str | Path | None = None,
     output_path: str | Path | None = None,
     *,
     sheet: str | int | None = None,
@@ -1347,9 +1474,28 @@ def tag_excel_books(
     tagger: BookTagger | None = None,
     header_row: int = 1,
     overwrite_existing_column: bool = True,
+    fetch_description: bool = True,
+    metadata_fetcher: BookMetadataHarness | BookMetadataFetcher | None = None,
+    agent_model: Any = None,
+    reasoning_effort: str | None = None,
+    enable_web_research: bool | None = None,
+    cache_db: str | Path | None = DEFAULT_CACHE_DB_PATH,
+    google_api_key: str | None = None,
+    write_description_column: str | bool = False,
+    require_online_description: bool = False,
+    audit_log_path: str | Path | None = None,
 ) -> ExcelTaggingResult:
-    """读取图书 Excel 文件，自动生成六维标签，并在原表最后一列后追加标签列输出新 Excel。"""
-    src = Path(input_path)
+    """读取参考 Excel 表格，强制通过 Pydantic AI Harness 访问线上图书数据库提取简介并打标，输出新 Excel。
+
+    - 若未传入 ``input_path``，自动从 ``data/`` 目录定位原始参考 Excel（.xlsx）表格；
+    - 默认使用基于 ``pydantic-ai`` + ``pydantic-ai-harness`` 的 ``BookMetadataHarness`` 强制提取线上简介；
+    - 默认仅将 Excel 表格本身与线上简介作为打标依据（``corpus=None``，不依赖本地 ``library.json`` 或缓存文件）；
+    - 若设置 ``write_description_column=True`` 或自定义列名，还会将线上提取的简介同步回写到输出 Excel。
+    """
+    if not fetch_description:
+        raise ValueError("程序已设置为强制通过线上数据库访问书籍简介，不允许关闭 fetch_description。")
+
+    src = find_reference_excel(DEFAULT_DATA_DIR) if input_path is None else Path(input_path)
     if output_path is None:
         dst = src.with_name(f"{src.stem}_tagged{src.suffix or '.xlsx'}")
     else:
@@ -1367,34 +1513,116 @@ def tag_excel_books(
         )
 
     active_tagger = tagger or BookTagger()
+    owned_fetcher: BookMetadataHarness | None = None
+    active_fetcher = metadata_fetcher
+    if active_fetcher is None:
+        owned_fetcher = BookMetadataHarness(
+            model=agent_model,
+            reasoning_effort=reasoning_effort,
+            enable_web_research=enable_web_research,
+            cache_db=cache_db,
+            google_api_key=google_api_key,
+        )
+        active_fetcher = owned_fetcher
+
     entries: list[ExcelBookTagEntry] = []
     row_values: dict[int, str] = {}
+    desc_values: dict[int, str] = {}
 
-    for row in sheet_data.rows:
-        entry = _tag_single_row(
-            row=row,
-            col_map=col_map,
-            tagger=active_tagger,
-            corpus=corpus,
-            max_tags=max_tags,
-            min_score=min_score,
-            tag_format=tag_format,
-            separator=separator,
-        )
-        if entry is None:
-            continue
-        entries.append(entry)
-        row_values[entry.row_number] = entry.formatted_tags
+    try:
+        for row in sheet_data.rows:
+            entry = _tag_single_row(
+                row=row,
+                col_map=col_map,
+                tagger=active_tagger,
+                corpus=corpus,
+                max_tags=max_tags,
+                min_score=min_score,
+                tag_format=tag_format,
+                separator=separator,
+                metadata_fetcher=active_fetcher,
+                require_online_description=require_online_description,
+            )
+            if entry is None:
+                continue
+            entries.append(entry)
+            row_values[entry.row_number] = entry.formatted_tags
+            if entry.description:
+                desc_values[entry.row_number] = entry.description
+    finally:
+        if owned_fetcher is not None:
+            owned_fetcher.close()
 
-    written_sheet, col_idx, col_letter = write_xlsx_with_added_column(
+    desc_col_header: str | None = None
+    if isinstance(write_description_column, str):
+        desc_col_header = write_description_column.strip() or None
+    elif write_description_column:
+        desc_col_header = "内容简介"
+
+    columns_to_write: list[tuple[str, dict[int, str], float]] = []
+    if desc_col_header:
+        columns_to_write.append((desc_col_header, desc_values, 60.0))
+    columns_to_write.append((tag_column, row_values, 48.0))
+
+    written_sheet, written_cols = write_xlsx_with_added_columns(
         input_path=src,
         output_path=dst,
-        column_header=tag_column,
-        row_values=row_values,
+        columns=columns_to_write,
         sheet=sheet_data.sheet_name,
         header_row=header_row,
         overwrite_existing_column=overwrite_existing_column,
     )
+
+    desc_col_letter: str | None = None
+    if desc_col_header:
+        _, desc_col_letter = written_cols[0]
+        col_idx, col_letter = written_cols[1]
+    else:
+        col_idx, col_letter = written_cols[0]
+
+    enriched_rows = sum(1 for e in entries if e.description_source is not None)
+
+    written_audit_path: Path | None = None
+    if audit_log_path is not None:
+        written_audit_path = Path(audit_log_path)
+        written_audit_path.parent.mkdir(parents=True, exist_ok=True)
+        source_counts: dict[str, int] = {}
+        for e in entries:
+            key = e.description_source or "missed"
+            source_counts[key] = source_counts.get(key, 0) + 1
+        audit_payload = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "input_path": str(src),
+            "output_path": str(dst),
+            "sheet_name": written_sheet,
+            "summary": {
+                "total_rows": len(sheet_data.rows),
+                "tagged_rows": len(entries),
+                "enriched_rows": enriched_rows,
+                "missed_rows": len(entries) - enriched_rows,
+                "hit_rate": round(enriched_rows / len(entries), 4) if entries else 0.0,
+                "sources": source_counts,
+            },
+            "records": [
+                e.audit_record
+                if e.audit_record is not None
+                else {
+                    "row_number": e.row_number,
+                    "title": e.title,
+                    "author": e.author,
+                    "found": e.description_source is not None,
+                    "source": e.description_source,
+                    "description_length": len(e.description),
+                    "tags": list(e.tags),
+                    "failure_summary": e.diagnostic_summary or None,
+                }
+                for e in entries
+            ],
+        }
+        written_audit_path.write_text(
+            json.dumps(audit_payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
 
     return ExcelTaggingResult(
         input_path=src,
@@ -1406,4 +1634,8 @@ def tag_excel_books(
         total_rows=len(sheet_data.rows),
         tagged_rows=len(entries),
         entries=tuple(entries),
+        enriched_rows=enriched_rows,
+        description_column=desc_col_header,
+        description_column_letter=desc_col_letter,
+        audit_log_path=written_audit_path,
     )

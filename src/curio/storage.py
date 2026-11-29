@@ -25,8 +25,17 @@ class LibraryRepository:
         self._ratings: dict[tuple[str, str], Rating] = {}
 
     @classmethod
-    def load_or_create_sample(cls, path: str | Path) -> LibraryRepository:
-        """若数据文件已存在则加载；否则用内置 IB K-12 示例馆藏初始化并保存。"""
+    def load_or_create_sample(
+        cls,
+        path: str | Path,
+        *,
+        persist: bool = True,
+    ) -> LibraryRepository:
+        """若数据文件已存在则加载；否则用内置 IB K-12 示例馆藏初始化。
+
+        当 persist=True 时会立即写入磁盘；persist=False 时仅在内存中加载示例数据，
+        不自动生成 JSON 文件，仅在显式调用 save() 时持久化。
+        """
         repo = cls(path)
         if repo.path.exists():
             repo.load()
@@ -37,7 +46,8 @@ class LibraryRepository:
                 repo.upsert_reader(reader)
             for rating in create_sample_ratings():
                 repo.set_rating(rating)
-            repo.save()
+            if persist:
+                repo.save()
         return repo
 
     def load(self) -> None:

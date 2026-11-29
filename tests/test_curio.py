@@ -8,8 +8,10 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from curio.cli import main as cli_main
+from curio.enrichment import BookMetadataFetcher
 from curio.models import (
     Book,
     FormatEffortProfile,
@@ -257,27 +259,30 @@ class TestStorageAndCli(unittest.TestCase):
             loaded_schema = json.loads(schema_path.read_text(encoding="utf-8"))
             self.assertIn("ib", loaded_schema["properties"])
 
-            # 通过 CLI 录入新书并自动打六维标签
+            # 通过 CLI 录入新书并自动打六维标签（Mock 线上查询避免测试发起真实外网请求）
             buf_add = io.StringIO()
-            with redirect_stdout(buf_add):
-                code_add = cli_main(
-                    [
-                        "--db",
-                        str(db_path),
-                        "add-book",
-                        "--title",
-                        "Python 人工智能与海洋生态探究",
-                        "--author",
-                        "林致远",
-                        "--description",
-                        "面向初中生的跨学科探究读物，用 Python 分析海洋生态与塑料污染数据。",
-                        "--interest",
-                        "G6-G8",
-                        "--pages",
-                        "160",
-                        "--auto-tag",
-                    ]
-                )
+            with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
+                with redirect_stdout(buf_add):
+                    code_add = cli_main(
+                        [
+                            "--db",
+                            str(db_path),
+                            "add-book",
+                            "--title",
+                            "Python 人工智能与海洋生态探究",
+                            "--author",
+                            "林致远",
+                            "--description",
+                            "面向初中生的跨学科探究读物，用 Python 分析海洋生态与塑料污染数据。",
+                            "--interest",
+                            "G6-G8",
+                            "--pages",
+                            "160",
+                            "--model",
+                            "router",
+                            "--auto-tag",
+                        ]
+                    )
             self.assertEqual(code_add, 0)
             self.assertIn("已保存图书 [b25]", buf_add.getvalue())
 
@@ -298,6 +303,24 @@ class TestStorageAndCli(unittest.TestCase):
             assert b25 is not None
             self.assertEqual(b25.format_info.length_bucket, "中篇(50-200页)")
             self.assertIn("共享地球", b25.ib.pyp_themes)
+
+    def test_readonly_cli_commands_do_not_generate_library_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "library.json"
+            self.assertFalse(db_path.exists())
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(cli_main(["--db", str(db_path), "list"]), 0)
+                self.assertEqual(cli_main(["--db", str(db_path), "tags"]), 0)
+                self.assertEqual(cli_main(["--db", str(db_path), "readers"]), 0)
+                self.assertEqual(cli_main(["--db", str(db_path), "demo"]), 0)
+                self.assertEqual(cli_main(["--db", str(db_path), "schema"]), 0)
+
+            self.assertFalse(
+                db_path.exists(),
+                "只读 CLI 命令不应自动在磁盘上生成 library.json",
+            )
 
 
 if __name__ == "__main__":
