@@ -1,0 +1,2610 @@
+{
+  "books": [
+    {
+      "id": "b01",
+      "title": "好饿的毛毛虫 / The Very Hungry Caterpillar",
+      "author": "Eric Carle",
+      "description": "一条饥饿的小毛毛虫从星期一吃到星期日，最终结茧蜕变为美丽蝴蝶的经典拼贴图画书，自然融合生命周期、数字与星期认知。",
+      "tags": [
+        "图画书",
+        "生命科学",
+        "温暖治愈",
+        "大声朗读(Read-Aloud)"
+      ],
+      "year": 1969,
+      "language": "中英双语",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "KG",
+          "G1-G2"
+        ],
+        "lexile": "AD460L",
+        "ar_level": null,
+        "cefr": "Pre-A1",
+        "zh_level": "注音读物",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "世界如何运作"
+        ],
+        "pyp_concepts": [
+          "变化",
+          "形式"
+        ],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "探究者"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "双语对照",
+        "book_format": "图画书",
+        "page_count": 32,
+        "length_bucket": "短篇(<50页)",
+        "illustration_ratio": "全图/重图",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "动物小说",
+          "生命科学"
+        ],
+        "micro_topics": [
+          "昆虫生命周期",
+          "健康饮食启蒙",
+          "星期与计数"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "温暖治愈",
+          "轻松爆笑"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事"
+        ],
+        "protagonist_types": [
+          "动物拟人主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "大声朗读(Read-Aloud)",
+          "UOI探究核心书目"
+        ],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "PYP幼儿探究必读"
+        ],
+        "borrow_count": 42
+      }
+    },
+    {
+      "id": "b02",
+      "title": "石头汤",
+      "author": "Jon J. Muth",
+      "description": "三位云游僧人来到彼此封闭冷漠的村庄，用三块石头煮汤的智慧唤醒村民主动分享食材与善意，重塑温暖互助的社区联结。",
+      "tags": [
+        "图画书",
+        "懂得关爱",
+        "温暖治愈",
+        "班主任晨会共读"
+      ],
+      "year": 2003,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "KG",
+          "G1-G2",
+          "G3-G5"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "注音读物",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们如何组织自己",
+          "我们是谁"
+        ],
+        "pyp_concepts": [
+          "联系",
+          "责任"
+        ],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "懂得关爱",
+          "胸襟开阔"
+        ],
+        "atl_skills": [
+          "社交协作"
+        ],
+        "cultural_perspectives": [
+          "中华传统文化"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "图画书",
+        "page_count": 40,
+        "length_bucket": "短篇(<50页)",
+        "illustration_ratio": "全图/重图",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "神话与民间传说"
+        ],
+        "micro_topics": [
+          "分享与合作",
+          "社区共建",
+          "东方禅意故事"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "温暖治愈"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事"
+        ],
+        "protagonist_types": [
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "大声朗读(Read-Aloud)",
+          "班主任晨会共读",
+          "SEL社交情感支持"
+        ],
+        "awards": [
+          "凯迪克奖(Caldecott)"
+        ],
+        "campus_tags": [],
+        "borrow_count": 28
+      }
+    },
+    {
+      "id": "b03",
+      "title": "Magic Tree House #1: Dinosaurs Before Dark",
+      "author": "Mary Pope Osborne",
+      "description": "兄妹 Jack 与 Annie 偶然发现树林里的魔法树屋，翻开图鉴穿越回白垩纪恐龙谷，在霸王龙危机中合作解谜重返现代。",
+      "tags": [
+        "奇幻魔法",
+        "天文地理",
+        "桥梁书",
+        "EAL分级阅读"
+      ],
+      "year": 1992,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G1-G2",
+          "G3-G5"
+        ],
+        "lexile": "510L",
+        "ar_level": 2.9,
+        "cefr": "A2",
+        "zh_level": null,
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们身处什么时空"
+        ],
+        "pyp_concepts": [
+          "变化",
+          "原因"
+        ],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "探究者",
+          "敢于尝试"
+        ],
+        "atl_skills": [
+          "研究技能"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "桥梁书",
+        "page_count": 80,
+        "length_bucket": "中篇(50-200页)",
+        "illustration_ratio": "半图半文",
+        "series_name": "Magic Tree House",
+        "series_order": 1,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "奇幻魔法",
+          "天文地理"
+        ],
+        "micro_topics": [
+          "恐龙时代",
+          "时空穿越历险",
+          "兄妹协作"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "紧张刺激"
+        ],
+        "pacing_styles": [
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "EAL分级阅读"
+        ],
+        "awards": [],
+        "campus_tags": [
+          "PYP英文自主阅读破冰"
+        ],
+        "borrow_count": 55
+      }
+    },
+    {
+      "id": "b04",
+      "title": "夏洛的网",
+      "author": "E.B. White",
+      "description": "谷仓蜘蛛夏洛在网中织出赞美文字拯救面临屠宰命运的小猪威尔伯，在四季更替中诠释跨越物种的真挚友谊与生命生死告别。",
+      "tags": [
+        "动物小说",
+        "温暖治愈",
+        "纽伯瑞奖(Newbery)",
+        "SEL社交情感支持"
+      ],
+      "year": 1952,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "青少版",
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们是谁",
+          "共享地球"
+        ],
+        "pyp_concepts": [
+          "联系",
+          "变化"
+        ],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "懂得关爱",
+          "善于交流"
+        ],
+        "atl_skills": [
+          "自我管理"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "纯文字小说",
+        "page_count": 192,
+        "length_bucket": "中篇(50-200页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "动物小说",
+          "现实与经典文学"
+        ],
+        "micro_topics": [
+          "生命教育与告别",
+          "真挚友谊",
+          "农场生态"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "温暖治愈",
+          "感人催泪"
+        ],
+        "pacing_styles": [
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "动物拟人主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "SEL社交情感支持",
+          "班主任晨会共读"
+        ],
+        "awards": [
+          "纽伯瑞奖(Newbery)",
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 39
+      }
+    },
+    {
+      "id": "b05",
+      "title": "Wonder",
+      "author": "R.J. Palacio",
+      "description": "天生面部畸形的男孩 Auggie 首次告别家庭教育步入五年级校园，通过多位同学与家人的视角讲述偏见消融、善意选择与自我接纳。",
+      "tags": [
+        "校园与成长",
+        "SEL社交情感支持",
+        "多视角叙事",
+        "懂得关爱"
+      ],
+      "year": 2012,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": "790L",
+        "ar_level": 4.8,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们是谁"
+        ],
+        "pyp_concepts": [
+          "观点",
+          "责任"
+        ],
+        "myp_global_contexts": [
+          "身份认同与关系"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "懂得关爱",
+          "胸襟开阔",
+          "坚持原则"
+        ],
+        "atl_skills": [
+          "社交协作",
+          "自我管理"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 320,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "校园与成长"
+        ],
+        "micro_topics": [
+          "同伴接纳与反霸凌",
+          "外貌差异与同理心",
+          "选择善良"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "温暖治愈",
+          "感人催泪"
+        ],
+        "pacing_styles": [
+          "多视角叙事",
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "逆境成长型主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "SEL社交情感支持",
+          "班主任晨会共读"
+        ],
+        "awards": [
+          "Battle of the Books",
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 47
+      }
+    },
+    {
+      "id": "b06",
+      "title": "Diary of a Wimpy Kid",
+      "author": "Jeff Kinney",
+      "description": "初中生 Greg Heffley 用涂鸦漫画加手写日记记录校园糗事、兄弟斗嘴与青春期社交烦恼，风趣幽默毫无阅读压力。",
+      "tags": [
+        "幽默搞笑",
+        "图像小说/漫画",
+        "轻松爆笑",
+        "日记/书信体"
+      ],
+      "year": 2007,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": "950L",
+        "ar_level": 5.2,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们如何表达自己"
+        ],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "身份认同与关系"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "善于交流"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "图像小说/漫画",
+        "page_count": 224,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "半图半文",
+        "series_name": "Diary of a Wimpy Kid",
+        "series_order": 1,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "幽默搞笑",
+          "校园与成长"
+        ],
+        "micro_topics": [
+          "初中日常生活",
+          "幽默涂鸦日记"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "轻松爆笑"
+        ],
+        "pacing_styles": [
+          "日记/书信体",
+          "视觉图像叙事",
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "EAL分级阅读"
+        ],
+        "awards": [],
+        "campus_tags": [],
+        "borrow_count": 68
+      }
+    },
+    {
+      "id": "b07",
+      "title": "万物运转的秘密",
+      "author": "David Macaulay",
+      "description": "跟随可爱的猛犸象向导，用诙谐细腻的剖面插图拆解杠杆、齿轮、电磁、光学到计算机芯片的物理与工程学底层原理。",
+      "tags": [
+        "工程与编程",
+        "科普百科图鉴",
+        "世界如何运作",
+        "UOI探究核心书目"
+      ],
+      "year": 2016,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "通用普及",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "世界如何运作"
+        ],
+        "pyp_concepts": [
+          "功能",
+          "原因",
+          "联系"
+        ],
+        "myp_global_contexts": [
+          "科学与技术创新"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "探究者",
+          "知识渊博",
+          "勤于思考"
+        ],
+        "atl_skills": [
+          "思考技能",
+          "研究技能"
+        ],
+        "cultural_perspectives": [
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "科普百科图鉴",
+        "page_count": 400,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "半图半文",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "工程与编程",
+          "天文地理"
+        ],
+        "micro_topics": [
+          "机械与物理原理",
+          "数字芯片运作",
+          "科学图解"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "脑洞奇特",
+          "轻松爆笑"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "动物拟人主角",
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目"
+        ],
+        "awards": [
+          "文津图书奖"
+        ],
+        "campus_tags": [
+          "外教推荐"
+        ],
+        "borrow_count": 31
+      }
+    },
+    {
+      "id": "b08",
+      "title": "蔚蓝警报：海洋生态与塑料污染探究图鉴",
+      "author": "林海澜",
+      "description": "追踪一只一次性塑料瓶从城市河道漂入太平洋垃圾带的旅程，结合海洋生物解剖实证与循环经济方案支撑小学高段超学科探究。",
+      "tags": [
+        "生命科学",
+        "共享地球",
+        "海洋生态与塑料污染",
+        "沧海遗珠"
+      ],
+      "year": 2024,
+      "language": "中英双语",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": "760L",
+        "ar_level": null,
+        "cefr": "B1",
+        "zh_level": "青少版",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "共享地球"
+        ],
+        "pyp_concepts": [
+          "责任",
+          "原因",
+          "联系"
+        ],
+        "myp_global_contexts": [
+          "全球化与可持续发展"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "环境系统与社会"
+        ],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "懂得关爱",
+          "坚持原则",
+          "探究者"
+        ],
+        "atl_skills": [
+          "研究技能",
+          "思考技能"
+        ],
+        "cultural_perspectives": [
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "双语对照",
+        "book_format": "科普百科图鉴",
+        "page_count": 128,
+        "length_bucket": "中篇(50-200页)",
+        "illustration_ratio": "半图半文",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "生命科学",
+          "天文地理"
+        ],
+        "micro_topics": [
+          "海洋生态与塑料污染",
+          "微塑料循环",
+          "可持续发展行动"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目"
+        ],
+        "awards": [],
+        "campus_tags": [
+          "2026秋-G4探究单元书单",
+          "沧海遗珠"
+        ],
+        "borrow_count": 0
+      }
+    },
+    {
+      "id": "b09",
+      "title": "Harry Potter and the Philosopher's Stone",
+      "author": "J.K. Rowling",
+      "description": "十一岁孤儿 Harry Potter 收到霍格沃茨魔法学校录取通知书，结识挚友 Ron 与 Hermione，揭开魔法石背后的勇气与守护之谜。",
+      "tags": [
+        "奇幻魔法",
+        "快节奏强情节",
+        "校园与成长",
+        "IB经典书单"
+      ],
+      "year": 1997,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": "880L",
+        "ar_level": 5.5,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们是谁"
+        ],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "身份认同与关系"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "敢于尝试",
+          "坚持原则"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 309,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": "Harry Potter",
+        "series_order": 1,
+        "series_sequential": true
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "奇幻魔法",
+          "校园与成长"
+        ],
+        "micro_topics": [
+          "魔法学院冒险",
+          "同伴勇气",
+          "善恶抉择"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "紧张刺激",
+          "脑洞奇特",
+          "热血燃向"
+        ],
+        "pacing_styles": [
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "逆境成长型主角",
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "EAL分级阅读"
+        ],
+        "awards": [
+          "卡内基奖(Carnegie)",
+          "Battle of the Books"
+        ],
+        "campus_tags": [],
+        "borrow_count": 74
+      }
+    },
+    {
+      "id": "b10",
+      "title": "Harry Potter and the Chamber of Secrets",
+      "author": "J.K. Rowling",
+      "description": "重返霍格沃茨二年级的 Harry 听见墙壁里的诡异低语，尘封五十年的密室被再度开启，三人组追查神秘日记背后的血统偏见与真相。",
+      "tags": [
+        "奇幻魔法",
+        "推理悬疑",
+        "快节奏强情节"
+      ],
+      "year": 1998,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8"
+        ],
+        "lexile": "940L",
+        "ar_level": 6.7,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "身份认同与关系",
+          "公平与发展"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "敢于尝试",
+          "探究者"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 341,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": "Harry Potter",
+        "series_order": 2,
+        "series_sequential": true
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "奇幻魔法",
+          "推理悬疑",
+          "校园与成长"
+        ],
+        "micro_topics": [
+          "魔法学院冒险",
+          "消除血统偏见",
+          "校园解谜"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "紧张刺激",
+          "悬疑烧脑"
+        ],
+        "pacing_styles": [
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "EAL分级阅读"
+        ],
+        "awards": [
+          "Battle of the Books"
+        ],
+        "campus_tags": [],
+        "borrow_count": 63
+      }
+    },
+    {
+      "id": "b11",
+      "title": "Harry Potter and the Order of the Phoenix",
+      "author": "J.K. Rowling",
+      "description": "黑魔王归来的真相遭魔法部掩盖，五年级少年 Harry 在孤立与舆论压力下组建邓布利多军，直面制度僵化与成长的沉重代价。",
+      "tags": [
+        "奇幻魔法",
+        "校园与成长",
+        "热血燃向"
+      ],
+      "year": 2003,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G6-G8",
+          "G9-G10"
+        ],
+        "lexile": "950L",
+        "ar_level": 7.2,
+        "cefr": "B2",
+        "zh_level": null,
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "公平与发展",
+          "身份认同与关系"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "坚持原则",
+          "敢于尝试"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 766,
+        "length_bucket": "大部头(400页+)",
+        "illustration_ratio": "纯文字",
+        "series_name": "Harry Potter",
+        "series_order": 5,
+        "series_sequential": true
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "奇幻魔法",
+          "校园与成长"
+        ],
+        "micro_topics": [
+          "青年领导力",
+          "信息真实与权力监督"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "紧张刺激",
+          "热血燃向"
+        ],
+        "pacing_styles": [
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 49
+      }
+    },
+    {
+      "id": "b12",
+      "title": "Ghost",
+      "author": "Jason Reynolds",
+      "description": "背负家庭创伤的七年级少年 Castle 凭借惊人爆发力加入青少年田径队，在教练引导下学会与愤怒和解，跑向全新人生赛道。",
+      "tags": [
+        "校园与成长",
+        "运动健康",
+        "Hi-Lo(高兴趣低难度)",
+        "SEL社交情感支持"
+      ],
+      "year": 2016,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G6-G8",
+          "G9-G10"
+        ],
+        "lexile": "HL620L",
+        "ar_level": 4.6,
+        "cefr": "A2",
+        "zh_level": null,
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "身份认同与关系"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "全面发展",
+          "及时反思",
+          "敢于尝试"
+        ],
+        "atl_skills": [
+          "自我管理"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 192,
+        "length_bucket": "中篇(50-200页)",
+        "illustration_ratio": "纯文字",
+        "series_name": "Track",
+        "series_order": 1,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "校园与成长",
+          "运动健康"
+        ],
+        "micro_topics": [
+          "短跑竞技",
+          "情绪调节与创伤跨越",
+          "导师引路"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "热血燃向",
+          "温暖治愈"
+        ],
+        "pacing_styles": [
+          "快节奏强情节",
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "逆境成长型主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "Hi-Lo(高兴趣低难度)",
+          "EAL分级阅读",
+          "SEL社交情感支持"
+        ],
+        "awards": [
+          "纽伯瑞奖(Newbery)",
+          "Battle of the Books"
+        ],
+        "campus_tags": [
+          "MYP英语EAL破冰精选"
+        ],
+        "borrow_count": 22
+      }
+    },
+    {
+      "id": "b13",
+      "title": "New Kid",
+      "author": "Jerry Craft",
+      "description": "热爱绘画的七年级男孩 Jordan 转学进入精英私立中学，用幽默画笔记录跨文化校园适应、刻板印象化解与真实自我的寻找。",
+      "tags": [
+        "图像小说/漫画",
+        "校园与成长",
+        "转学与新环境适应",
+        "Hi-Lo(高兴趣低难度)"
+      ],
+      "year": 2019,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G6-G8"
+        ],
+        "lexile": "GN320L",
+        "ar_level": 2.9,
+        "cefr": "A2",
+        "zh_level": null,
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [
+          "观点"
+        ],
+        "myp_global_contexts": [
+          "身份认同与关系",
+          "个人与文化表达"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "胸襟开阔",
+          "善于交流"
+        ],
+        "atl_skills": [
+          "社交协作",
+          "沟通技能"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角",
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "图像小说/漫画",
+        "page_count": 256,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "全图/重图",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "校园与成长",
+          "幽默搞笑",
+          "艺术审美"
+        ],
+        "micro_topics": [
+          "转学与新环境适应",
+          "多元文化包容",
+          "漫画叙事"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "轻松爆笑",
+          "温暖治愈"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事",
+          "快节奏强情节"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "Hi-Lo(高兴趣低难度)",
+          "EAL分级阅读",
+          "SEL社交情感支持"
+        ],
+        "awards": [
+          "纽伯瑞奖(Newbery)"
+        ],
+        "campus_tags": [],
+        "borrow_count": 35
+      }
+    },
+    {
+      "id": "b14",
+      "title": "火星救援",
+      "author": "Andy Weir",
+      "description": "宇航员马克·沃特尼因沙尘暴被独自遗留在火星，凭借植物学、化学和工程学计算在绝境中种土豆自救，展现乐观极客精神与跨国救援。",
+      "tags": [
+        "硬核科幻",
+        "工程与编程",
+        "火星探索与太空求生",
+        "轻松爆笑"
+      ],
+      "year": 2011,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G6-G8",
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "通用普及",
+        "content_advisory": "轻度冲突"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "科学与技术创新"
+        ],
+        "myp_projects": [
+          "IDU跨学科单元"
+        ],
+        "dp_subjects": [
+          "物理",
+          "化学",
+          "生物"
+        ],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "探究者",
+          "勤于思考",
+          "敢于尝试"
+        ],
+        "atl_skills": [
+          "思考技能"
+        ],
+        "cultural_perspectives": [
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "纯文字小说",
+        "page_count": 380,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "硬核科幻",
+          "天文地理"
+        ],
+        "micro_topics": [
+          "火星探索与太空求生",
+          "植物学与化学应用",
+          "跨学科问题解决"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "紧张刺激",
+          "轻松爆笑",
+          "热血燃向"
+        ],
+        "pacing_styles": [
+          "日记/书信体",
+          "快节奏强情节",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角",
+          "逆境成长型主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目"
+        ],
+        "awards": [],
+        "campus_tags": [
+          "学生书评高分"
+        ],
+        "borrow_count": 51
+      }
+    },
+    {
+      "id": "b15",
+      "title": "三体",
+      "author": "刘慈欣",
+      "description": "文化大革命期间军方探索外星文明的红岸工程意外向三体世界发出信号，在历史创伤与物理危机中拉开地球与三体文明的宇宙博弈序幕。",
+      "tags": [
+        "硬核科幻",
+        "雨果奖(Hugo)",
+        "TOK:自然科学",
+        "PRL规定作家"
+      ],
+      "year": 2008,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "成人原著",
+        "content_advisory": "高年级慎读"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "科学与技术创新",
+          "时空定位"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "语言与文学",
+          "物理"
+        ],
+        "tok_connections": [
+          "TOK:自然科学",
+          "TOK:知识与伦理",
+          "TOK:历史"
+        ],
+        "ee_depth": null,
+        "dp_lang_a": [
+          "PRL规定作家",
+          "长篇小说"
+        ],
+        "learner_profile": [
+          "勤于思考",
+          "探究者"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "中国现当代视角",
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 302,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": "地球往事",
+        "series_order": 1,
+        "series_sequential": true
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "硬核科幻",
+          "现实与经典文学"
+        ],
+        "micro_topics": [
+          "地外文明接触",
+          "天体物理三体问题",
+          "科技伦理与人性审判"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "悬疑烧脑",
+          "脑洞奇特"
+        ],
+        "pacing_styles": [
+          "多视角叙事",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "雨果奖(Hugo)",
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "DP中文A选读书单"
+        ],
+        "borrow_count": 58
+      }
+    },
+    {
+      "id": "b16",
+      "title": "三体II：黑暗森林",
+      "author": "刘慈欣",
+      "description": "三体舰队封锁地球基础科学后，联合国启动面壁计划，社会学家罗辑从宇宙社会学公理推演出冷酷的黑暗森林威慑法则。",
+      "tags": [
+        "硬核科幻",
+        "太空歌剧",
+        "TOK:人文科学",
+        "深沉思辨"
+      ],
+      "year": 2008,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "成人原著",
+        "content_advisory": "高年级慎读"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "全球化与可持续发展",
+          "科学与技术创新"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "语言与文学",
+          "哲学"
+        ],
+        "tok_connections": [
+          "TOK:人文科学",
+          "TOK:知识与伦理"
+        ],
+        "ee_depth": null,
+        "dp_lang_a": [
+          "PRL规定作家",
+          "长篇小说"
+        ],
+        "learner_profile": [
+          "勤于思考"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "中国现当代视角",
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 470,
+        "length_bucket": "大部头(400页+)",
+        "illustration_ratio": "纯文字",
+        "series_name": "地球往事",
+        "series_order": 2,
+        "series_sequential": true
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "硬核科幻",
+          "太空歌剧",
+          "哲学思辨"
+        ],
+        "micro_topics": [
+          "宇宙社会学",
+          "博弈论与战略威慑",
+          "黑暗森林法则"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "紧张刺激",
+          "脑洞奇特"
+        ],
+        "pacing_styles": [
+          "多视角叙事",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 52
+      }
+    },
+    {
+      "id": "b17",
+      "title": "活着",
+      "author": "余华",
+      "description": "普通农民徐福贵一生历经家道中落、战乱饥荒与至亲相继离世，却依然牵着老牛坚韧活着，书写时代洪流下生命的苦难与尊严。",
+      "tags": [
+        "现实与经典文学",
+        "PRL规定作家",
+        "感人催泪",
+        "中国现当代视角"
+      ],
+      "year": 1993,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "成人原著",
+        "content_advisory": "高年级慎读"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "时空定位",
+          "个人与文化表达"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "语言与文学",
+          "历史"
+        ],
+        "tok_connections": [
+          "TOK:历史",
+          "TOK:艺术"
+        ],
+        "ee_depth": null,
+        "dp_lang_a": [
+          "PRL规定作家",
+          "长篇小说"
+        ],
+        "learner_profile": [
+          "懂得关爱",
+          "及时反思"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "中国现当代视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "纯文字小说",
+        "page_count": 215,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "现实与经典文学",
+          "历史小说"
+        ],
+        "micro_topics": [
+          "中国近现代社会变迁",
+          "生命韧性与苦难哲学"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "感人催泪",
+          "深沉思辨"
+        ],
+        "pacing_styles": [
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "逆境成长型主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "DP中文A核心研读书目"
+        ],
+        "borrow_count": 44
+      }
+    },
+    {
+      "id": "b18",
+      "title": "Persepolis",
+      "author": "Marjane Satrapi",
+      "description": "作者以黑白版画风格的图像小说自传，回溯自己在伊朗伊斯兰革命与两伊战争动荡岁月中的少女成长、文化冲突与身份追寻。",
+      "tags": [
+        "图像小说/漫画",
+        "人物传记",
+        "翻译作品",
+        "中东与南亚视角"
+      ],
+      "year": 2000,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": "GN380L",
+        "ar_level": null,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "高年级慎读"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "个人与文化表达",
+          "公平与发展",
+          "时空定位"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "语言与文学",
+          "历史",
+          "视觉艺术"
+        ],
+        "tok_connections": [
+          "TOK:历史",
+          "TOK:知识与政治",
+          "TOK:艺术"
+        ],
+        "ee_depth": null,
+        "dp_lang_a": [
+          "PRL规定作家",
+          "翻译作品",
+          "散文与非虚构"
+        ],
+        "learner_profile": [
+          "胸襟开阔",
+          "坚持原则",
+          "及时反思"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "中东与南亚视角",
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "图像小说/漫画",
+        "page_count": 160,
+        "length_bucket": "中篇(50-200页)",
+        "illustration_ratio": "全图/重图",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "人物传记",
+          "历史人文",
+          "艺术审美"
+        ],
+        "micro_topics": [
+          "战争与青少年记忆",
+          "女性自主意识",
+          "非虚构图像叙事"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "感人催泪"
+        ],
+        "pacing_styles": [
+          "视觉图像叙事",
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "同龄儿童/青少年主角",
+          "女性榜样主角"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "DP英语A与全球政治推荐"
+        ],
+        "borrow_count": 26
+      }
+    },
+    {
+      "id": "b19",
+      "title": "人类简史：从动物到上帝",
+      "author": "Yuval Noah Harari",
+      "description": "从认知革命、农业革命到科学革命，以跨学科宏大视角剖析智人如何凭借共同虚构故事、货币、帝国与科学重塑地球生态与文明。",
+      "tags": [
+        "历史人文",
+        "生命科学",
+        "TOK:历史",
+        "学术综述"
+      ],
+      "year": 2011,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "通用普及",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "全球化与可持续发展",
+          "时空定位"
+        ],
+        "myp_projects": [
+          "IDU跨学科单元"
+        ],
+        "dp_subjects": [
+          "历史",
+          "生物",
+          "经济与商业"
+        ],
+        "tok_connections": [
+          "TOK:历史",
+          "TOK:人文科学",
+          "TOK:知识与语言"
+        ],
+        "ee_depth": "学术综述",
+        "dp_lang_a": [],
+        "learner_profile": [
+          "知识渊博",
+          "勤于思考",
+          "探究者"
+        ],
+        "atl_skills": [
+          "思考技能",
+          "研究技能"
+        ],
+        "cultural_perspectives": [
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "学术与社科专著",
+        "page_count": 440,
+        "length_bucket": "大部头(400页+)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "历史人文",
+          "生命科学",
+          "哲学思辨"
+        ],
+        "micro_topics": [
+          "人类演化史",
+          "虚构共同体与货币起源",
+          "跨学科大历史"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "脑洞奇特"
+        ],
+        "pacing_styles": [
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目"
+        ],
+        "awards": [
+          "文津图书奖",
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 46
+      }
+    },
+    {
+      "id": "b20",
+      "title": "Thinking, Fast and Slow",
+      "author": "Daniel Kahneman",
+      "description": "诺贝尔经济学奖得主总结数十年实验心理学实证数据，揭示大脑快思考直觉系统1与慢思考理性系统2的认知偏差与决策机制。",
+      "tags": [
+        "心理与社交",
+        "商业与管理",
+        "TOK:人文科学",
+        "沧海遗珠"
+      ],
+      "year": 2011,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G11-G12"
+        ],
+        "lexile": "1140L",
+        "ar_level": null,
+        "cefr": "C1",
+        "zh_level": null,
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [
+          "心理学",
+          "经济与商业"
+        ],
+        "tok_connections": [
+          "TOK:人文科学",
+          "TOK:数学"
+        ],
+        "ee_depth": "一手史料/研究数据",
+        "dp_lang_a": [],
+        "learner_profile": [
+          "勤于思考",
+          "及时反思"
+        ],
+        "atl_skills": [
+          "思考技能",
+          "研究技能"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "学术与社科专著",
+        "page_count": 499,
+        "length_bucket": "大部头(400页+)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "心理与社交",
+          "商业与管理"
+        ],
+        "micro_topics": [
+          "认知偏差与启发式",
+          "行为经济学实验",
+          "前景理论"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨"
+        ],
+        "pacing_styles": [
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "DP心理学与TOK拓展论文精选",
+          "沧海遗珠"
+        ],
+        "borrow_count": 1
+      }
+    },
+    {
+      "id": "b21",
+      "title": "万历十五年",
+      "author": "黄仁宇",
+      "description": "以公元1587年平淡表象为历史横截面，透过万历皇帝、张居正、海瑞、戚继光与李贽的命运剖析明代文官制度与大历史观。",
+      "tags": [
+        "历史人文",
+        "人物传记",
+        "TOK:历史",
+        "中华传统文化"
+      ],
+      "year": 1981,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "通用普及",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "时空定位",
+          "公平与发展"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "历史"
+        ],
+        "tok_connections": [
+          "TOK:历史",
+          "TOK:知识与政治"
+        ],
+        "ee_depth": "学术综述",
+        "dp_lang_a": [],
+        "learner_profile": [
+          "知识渊博",
+          "勤于思考"
+        ],
+        "atl_skills": [
+          "研究技能",
+          "思考技能"
+        ],
+        "cultural_perspectives": [
+          "中华传统文化"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "学术与社科专著",
+        "page_count": 288,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "历史人文",
+          "人物传记"
+        ],
+        "micro_topics": [
+          "明朝制度史",
+          "大历史观方法论",
+          "道德与行政法制冲突"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨"
+        ],
+        "pacing_styles": [
+          "多视角叙事",
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [
+          "DP历史EE参考"
+        ],
+        "borrow_count": 29
+      }
+    },
+    {
+      "id": "b22",
+      "title": "百年孤独",
+      "author": "加西亚·马尔克斯",
+      "description": "布恩迪亚家族七代人在小镇马孔多的传奇兴衰，以瑰丽魔幻现实主义笔法浓缩拉丁美洲百年政治动荡、殖民记忆与文明孤独。",
+      "tags": [
+        "现实与经典文学",
+        "翻译作品",
+        "拉美文化视角",
+        "深沉思辨"
+      ],
+      "year": 1967,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "成人原著",
+        "content_advisory": "高年级慎读"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [],
+        "myp_projects": [],
+        "dp_subjects": [
+          "语言与文学",
+          "历史"
+        ],
+        "tok_connections": [
+          "TOK:艺术",
+          "TOK:知识与语言"
+        ],
+        "ee_depth": null,
+        "dp_lang_a": [
+          "PRL规定作家",
+          "翻译作品",
+          "长篇小说"
+        ],
+        "learner_profile": [
+          "胸襟开阔",
+          "知识渊博"
+        ],
+        "atl_skills": [],
+        "cultural_perspectives": [
+          "拉美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "译本",
+        "book_format": "纯文字小说",
+        "page_count": 360,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "虚构",
+        "genres": [
+          "现实与经典文学",
+          "奇幻魔法"
+        ],
+        "micro_topics": [
+          "魔幻现实主义",
+          "拉丁美洲百年史",
+          "家族记忆与孤独"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "脑洞奇特"
+        ],
+        "pacing_styles": [
+          "非线性叙事",
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "团队群像"
+        ]
+      },
+      "operations": {
+        "scenarios": [],
+        "awards": [
+          "IB经典书单"
+        ],
+        "campus_tags": [],
+        "borrow_count": 33
+      }
+    },
+    {
+      "id": "b23",
+      "title": "Python 编程与人工智能伦理探究指南",
+      "author": "陈启明",
+      "description": "面向中学生的跨学科项目实战指南：从零编写 Python 数据分析与神经网络模型，结合真实案例探讨算法偏见、生成式AI版权与科技伦理。",
+      "tags": [
+        "工程与编程",
+        "Python",
+        "人工智能",
+        "人工智能伦理",
+        "沧海遗珠"
+      ],
+      "year": 2025,
+      "language": "中文简体",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G6-G8",
+          "G9-G10",
+          "G11-G12"
+        ],
+        "lexile": null,
+        "ar_level": null,
+        "cefr": null,
+        "zh_level": "青少版",
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [],
+        "pyp_concepts": [],
+        "myp_global_contexts": [
+          "科学与技术创新",
+          "公平与发展"
+        ],
+        "myp_projects": [
+          "个人设计(Personal Project)",
+          "IDU跨学科单元"
+        ],
+        "dp_subjects": [
+          "计算机科学",
+          "哲学"
+        ],
+        "tok_connections": [
+          "TOK:知识与技术",
+          "TOK:知识与伦理"
+        ],
+        "ee_depth": "研究方法论",
+        "dp_lang_a": [],
+        "learner_profile": [
+          "探究者",
+          "坚持原则",
+          "勤于思考"
+        ],
+        "atl_skills": [
+          "研究技能",
+          "思考技能"
+        ],
+        "cultural_perspectives": [
+          "全球多元视野"
+        ]
+      },
+      "format_info": {
+        "edition_type": "原著",
+        "book_format": "科普百科图鉴",
+        "page_count": 240,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "半图半文",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "工程与编程",
+          "哲学思辨"
+        ],
+        "micro_topics": [
+          "Python",
+          "人工智能",
+          "人工智能伦理",
+          "算法偏见与公平"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "深沉思辨",
+          "脑洞奇特"
+        ],
+        "pacing_styles": [
+          "逻辑推演与论证"
+        ],
+        "protagonist_types": [
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目"
+        ],
+        "awards": [],
+        "campus_tags": [
+          "MYP个人设计工具书",
+          "沧海遗珠"
+        ],
+        "borrow_count": 0
+      }
+    },
+    {
+      "id": "b24",
+      "title": "Hidden Figures Young Readers' Edition",
+      "author": "Margot Lee Shetterly",
+      "description": "真实记录 NASA 四位非裔女数学家突破种族与性别偏见，依靠精密轨道计算助力人类首次载人航天飞行的励志传记青少版。",
+      "tags": [
+        "人物传记",
+        "天文地理",
+        "女性科学家",
+        "女性榜样主角"
+      ],
+      "year": 2016,
+      "language": "英文原版",
+      "isbn": null,
+      "readability": {
+        "interest_levels": [
+          "G3-G5",
+          "G6-G8",
+          "G9-G10"
+        ],
+        "lexile": "820L",
+        "ar_level": 5.6,
+        "cefr": "B1",
+        "zh_level": null,
+        "content_advisory": "全龄安全"
+      },
+      "ib": {
+        "pyp_themes": [
+          "我们身处什么时空",
+          "世界如何运作"
+        ],
+        "pyp_concepts": [
+          "责任",
+          "变化"
+        ],
+        "myp_global_contexts": [
+          "公平与发展",
+          "科学与技术创新"
+        ],
+        "myp_projects": [],
+        "dp_subjects": [
+          "历史",
+          "数学"
+        ],
+        "tok_connections": [],
+        "ee_depth": null,
+        "dp_lang_a": [],
+        "learner_profile": [
+          "坚持原则",
+          "知识渊博",
+          "敢于尝试"
+        ],
+        "atl_skills": [
+          "思考技能"
+        ],
+        "cultural_perspectives": [
+          "欧美文化视角"
+        ]
+      },
+      "format_info": {
+        "edition_type": "青少改编版",
+        "book_format": "科普百科图鉴",
+        "page_count": 240,
+        "length_bucket": "长篇(200-400页)",
+        "illustration_ratio": "纯文字",
+        "series_name": null,
+        "series_order": null,
+        "series_sequential": false
+      },
+      "subjects": {
+        "fiction_type": "非虚构",
+        "genres": [
+          "人物传记",
+          "天文地理",
+          "历史人文"
+        ],
+        "micro_topics": [
+          "女性科学家",
+          "NASA航天计算史",
+          "性别与种族平权"
+        ]
+      },
+      "experience": {
+        "moods": [
+          "热血燃向",
+          "温暖治愈"
+        ],
+        "pacing_styles": [
+          "逻辑推演与论证",
+          "细腻慢热重人物"
+        ],
+        "protagonist_types": [
+          "女性榜样主角",
+          "团队群像",
+          "探索者/科学家视角"
+        ]
+      },
+      "operations": {
+        "scenarios": [
+          "UOI探究核心书目",
+          "EAL分级阅读"
+        ],
+        "awards": [
+          "Battle of the Books"
+        ],
+        "campus_tags": [
+          "校长推荐"
+        ],
+        "borrow_count": 19
+      }
+    }
+  ],
+  "readers": [
+    {
+      "user_id": "ethan_g5",
+      "name": "Ethan（五年级科幻与创客迷）",
+      "role": "primary_student",
+      "grade": "G5",
+      "lexile_level": 840,
+      "zh_level": "青少版",
+      "eal_learner": false,
+      "preferred_languages": [
+        "中文简体",
+        "英文原版"
+      ]
+    },
+    {
+      "user_id": "leo_g4",
+      "name": "Leo（四年级双语探究生）",
+      "role": "primary_student",
+      "grade": "G4",
+      "lexile_level": 900,
+      "zh_level": "青少版",
+      "eal_learner": false,
+      "preferred_languages": [
+        "英文原版",
+        "中文简体",
+        "中英双语"
+      ]
+    },
+    {
+      "user_id": "maya_g8",
+      "name": "Maya（八年级 EAL 二语进阶生）",
+      "role": "middle_student",
+      "grade": "G8",
+      "lexile_level": 580,
+      "zh_level": "通用普及",
+      "eal_learner": true,
+      "preferred_languages": [
+        "英文原版",
+        "中英双语"
+      ]
+    },
+    {
+      "user_id": "ms_chen",
+      "name": "陈老师（PYP/MYP 探究协调员）",
+      "role": "teacher",
+      "grade": null,
+      "lexile_level": null,
+      "zh_level": null,
+      "eal_learner": false,
+      "preferred_languages": [
+        "中文简体",
+        "英文原版",
+        "中英双语"
+      ]
+    },
+    {
+      "user_id": "noah_g9",
+      "name": "Noah（九年级推理与奇幻读者）",
+      "role": "middle_student",
+      "grade": "G9",
+      "lexile_level": 960,
+      "zh_level": "通用普及",
+      "eal_learner": false,
+      "preferred_languages": [
+        "英文原版",
+        "中文简体"
+      ]
+    },
+    {
+      "user_id": "sophia_dp11",
+      "name": "Sophia（DP 十一年级预科生）",
+      "role": "dp_student",
+      "grade": "G11",
+      "lexile_level": 1150,
+      "zh_level": "成人原著",
+      "eal_learner": false,
+      "preferred_languages": [
+        "中文简体",
+        "英文原版"
+      ]
+    }
+  ],
+  "ratings": [
+    {
+      "user_id": "ethan_g5",
+      "book_id": "b07",
+      "score": 5.0
+    },
+    {
+      "user_id": "ethan_g5",
+      "book_id": "b09",
+      "score": 5.0
+    },
+    {
+      "user_id": "ethan_g5",
+      "book_id": "b10",
+      "score": 4.8
+    },
+    {
+      "user_id": "ethan_g5",
+      "book_id": "b14",
+      "score": 4.5
+    },
+    {
+      "user_id": "ethan_g5",
+      "book_id": "b24",
+      "score": 4.5
+    },
+    {
+      "user_id": "leo_g4",
+      "book_id": "b03",
+      "score": 4.5
+    },
+    {
+      "user_id": "leo_g4",
+      "book_id": "b07",
+      "score": 5.0
+    },
+    {
+      "user_id": "leo_g4",
+      "book_id": "b09",
+      "score": 5.0
+    },
+    {
+      "user_id": "maya_g8",
+      "book_id": "b05",
+      "score": 4.5
+    },
+    {
+      "user_id": "maya_g8",
+      "book_id": "b06",
+      "score": 4.5
+    },
+    {
+      "user_id": "maya_g8",
+      "book_id": "b09",
+      "score": 5.0
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b01",
+      "score": 5.0
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b02",
+      "score": 5.0
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b04",
+      "score": 4.8
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b05",
+      "score": 5.0
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b07",
+      "score": 4.8
+    },
+    {
+      "user_id": "ms_chen",
+      "book_id": "b19",
+      "score": 4.5
+    },
+    {
+      "user_id": "noah_g9",
+      "book_id": "b05",
+      "score": 4.5
+    },
+    {
+      "user_id": "noah_g9",
+      "book_id": "b09",
+      "score": 5.0
+    },
+    {
+      "user_id": "noah_g9",
+      "book_id": "b10",
+      "score": 4.8
+    },
+    {
+      "user_id": "noah_g9",
+      "book_id": "b12",
+      "score": 5.0
+    },
+    {
+      "user_id": "noah_g9",
+      "book_id": "b13",
+      "score": 4.5
+    },
+    {
+      "user_id": "sophia_dp11",
+      "book_id": "b14",
+      "score": 4.5
+    },
+    {
+      "user_id": "sophia_dp11",
+      "book_id": "b15",
+      "score": 5.0
+    },
+    {
+      "user_id": "sophia_dp11",
+      "book_id": "b19",
+      "score": 5.0
+    },
+    {
+      "user_id": "sophia_dp11",
+      "book_id": "b21",
+      "score": 4.5
+    }
+  ]
+}

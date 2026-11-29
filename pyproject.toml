@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Curio"
+version = "0.2.0"
+description = "Curio（奇阅）：面向 IB K-12 双语图书馆的六维图书打标签与安全分级推荐系统"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+keywords = [
+    "ib",
+    "k12",
+    "library",
+    "book-recommendation",
+    "tagging",
+    "lexile",
+    "education",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/platisma8-stack/Curio"
+Repository = "https://github.com/platisma8-stack/Curio.git"
+Issues = "https://github.com/platisma8-stack/Curio/issues"
+
+[project.scripts]
+curio = "curio.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
