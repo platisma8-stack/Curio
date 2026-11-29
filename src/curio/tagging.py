@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
+import re
 
 from curio.models import Book, TagSuggestion
 from curio.taxonomy import (
@@ -228,6 +229,14 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "文学",
         "拉丁美洲",
         "伊朗",
+        "作品选",
+        "风物",
+        "comic",
+        "comics",
+        "art",
+        "literature",
+        "poetry",
+        "culture",
     ),
     ("ib", "myp_global_contexts", "科学与技术创新", True, False): (
         "编程",
@@ -240,6 +249,12 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "工程学",
         "火星",
         "科学知识",
+        "artificial intelligence",
+        "machine learning",
+        "machines",
+        "technology",
+        "robotics",
+        "innovation",
     ),
     ("ib", "myp_global_contexts", "全球化与可持续发展", True, False): (
         "生态",
@@ -248,6 +263,10 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "气候",
         "全球",
         "海洋",
+        "sustainability",
+        "climate",
+        "globalization",
+        "environment",
     ),
     ("ib", "myp_global_contexts", "公平与发展", True, False): (
         "平权",
@@ -256,6 +275,13 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "霸凌",
         "女性科学家",
         "社会制度",
+        "政治",
+        "politics",
+        "political",
+        "democracy",
+        "government",
+        "justice",
+        "equality",
     ),
     ("ib", "dp_subjects", "计算机科学", True, False): (
         "python",
@@ -266,18 +292,130 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "分布式",
         "数据库",
         "软件工程",
+        "artificial intelligence",
+        "machine learning",
+        "computer science",
+        "coding",
+        "programming",
     ),
-    ("ib", "dp_subjects", "历史", True, False): ("明朝", "万历", "人类简史", "二战", "革命", "帝国制度"),
-    ("ib", "dp_subjects", "心理学", True, False): ("心理学", "认知偏差", "直觉系统", "行为心理学"),
-    ("ib", "dp_subjects", "经济与商业", True, False): ("经济学", "商业", "投资", "货币", "基金"),
-    ("ib", "dp_subjects", "语言与文学", True, False): ("魔幻现实主义", "长篇小说", "文学", "家族", "时代洪流"),
-    ("ib", "dp_subjects", "环境系统与社会", True, False): ("海洋生态", "塑料污染", "生态法则", "气候"),
+    ("ib", "dp_subjects", "数学", True, False): (
+        "数学",
+        "数学家",
+        "几何",
+        "代数",
+        "微积分",
+        "概率",
+        "mathematics",
+        "math",
+        "maths",
+        "mathematician",
+        "geometry",
+        "algebra",
+        "calculus",
+    ),
+    ("ib", "dp_subjects", "哲学", True, False): (
+        "哲学",
+        "伦理",
+        "伦理学",
+        "道德困境",
+        "philosophy",
+        "ethics",
+        "philosophical",
+    ),
+    ("ib", "dp_subjects", "视觉艺术", True, False): (
+        "视觉艺术",
+        "美术",
+        "绘画",
+        "漫画艺术",
+        "comic art",
+        "visual art",
+        "fine art",
+        "illustration",
+    ),
+    ("ib", "dp_subjects", "历史", True, False): (
+        "明朝",
+        "万历",
+        "人类简史",
+        "二战",
+        "革命",
+        "帝国制度",
+        "history",
+        "historical",
+        "empire",
+    ),
+    ("ib", "dp_subjects", "心理学", True, False): (
+        "心理学",
+        "认知偏差",
+        "直觉系统",
+        "行为心理学",
+        "psychology",
+        "cognitive",
+    ),
+    ("ib", "dp_subjects", "经济与商业", True, False): (
+        "经济学",
+        "商业",
+        "投资",
+        "货币",
+        "基金",
+        "economics",
+        "economy",
+        "business",
+        "finance",
+    ),
+    ("ib", "dp_subjects", "语言与文学", True, False): (
+        "魔幻现实主义",
+        "长篇小说",
+        "文学",
+        "家族",
+        "时代洪流",
+        "作品选",
+        "散文",
+        "literature",
+        "poetry",
+        "drama",
+    ),
+    ("ib", "dp_subjects", "环境系统与社会", True, False): (
+        "海洋生态",
+        "塑料污染",
+        "生态法则",
+        "气候",
+        "ecology",
+        "ecosystem",
+        "climate",
+    ),
     ("ib", "tok_connections", "TOK:知识与技术", True, False): (
         "人工智能",
         "大模型",
         "神经网络",
         "算法偏见",
         "科技伦理",
+        "artificial intelligence",
+        "machine learning",
+        "technology",
+    ),
+    ("ib", "tok_connections", "TOK:知识与政治", True, False): (
+        "政治",
+        "政体",
+        "民主",
+        "politics",
+        "political",
+        "government",
+        "democracy",
+    ),
+    ("ib", "tok_connections", "TOK:知识与伦理", True, False): (
+        "伦理",
+        "伦理学",
+        "道德",
+        "ethics",
+        "ethical",
+        "moral",
+    ),
+    ("ib", "tok_connections", "TOK:数学", True, False): (
+        "数学",
+        "数学家",
+        "定理",
+        "mathematics",
+        "mathematician",
     ),
     ("ib", "tok_connections", "TOK:人文科学", True, False): (
         "认知偏差",
@@ -287,15 +425,54 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
     ),
     ("ib", "tok_connections", "TOK:历史", True, False): ("明朝", "历史切口", "史料", "百年历史"),
     ("ib", "tok_connections", "TOK:自然科学", True, False): ("物理学", "植物学", "宇宙博弈", "演化"),
+    ("ib", "cultural_perspectives", "中华传统文化", True, False): (
+        "风物",
+        "民俗",
+        "非遗",
+        "传统文化",
+        "国学",
+        "古诗",
+        "明朝",
+        "中华",
+    ),
+    ("ib", "cultural_perspectives", "欧美文化视角", True, False): (
+        "british",
+        "britain",
+        "american",
+        "european",
+        "europe",
+        "london",
+        "英国",
+        "美国",
+        "欧洲",
+    ),
     ("ib", "learner_profile", "探究者", True, False): ("探索", "好奇", "奥秘", "追查", "探究", "研究"),
     ("ib", "learner_profile", "勤于思考", True, False): ("逻辑", "思考", "认知", "决策", "智斗", "算法"),
     ("ib", "learner_profile", "懂得关爱", True, False): ("善意", "温暖", "分享", "生命", "关爱", "互助"),
     ("ib", "learner_profile", "胸襟开阔", True, False): ("多元文化", "接纳", "跨文化", "包容"),
     ("ib", "learner_profile", "敢于尝试", True, False): ("历险", "求生", "冒险", "创业", "挑战"),
-    ("ib", "learner_profile", "坚持原则", True, False): ("伦理", "平权", "正义", "极度求真", "原则"),
+    ("ib", "learner_profile", "坚持原则", True, False): ("伦理", "平权", "正义", "极度求真", "原则", "ethics"),
     ("ib", "learner_profile", "及时反思", True, False): ("习惯", "自省", "反思", "复利"),
+    # --- 维度三：文献形态 ---
+    ("format_info", "book_format", "图像小说/漫画", True, False): (
+        "图像小说",
+        "漫画",
+        "graphic novel",
+        "comic",
+        "comics",
+        "manga",
+    ),
     # --- 维度四：二级标准体裁（受控）+ 细粒度探究微主题（开放） ---
-    ("subjects", "genres", "奇幻魔法", True, False): ("魔法", "巫师", "霍格沃茨", "奇幻", "魔咒"),
+    ("subjects", "genres", "奇幻魔法", True, False): (
+        "魔法",
+        "巫师",
+        "霍格沃茨",
+        "奇幻",
+        "魔咒",
+        "fantasy",
+        "magic",
+        "wizard",
+    ),
     ("subjects", "genres", "硬核科幻", True, False): (
         "科幻",
         "外星",
@@ -305,6 +482,16 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "光年",
         "太空",
         "飞船",
+        "sci-fi",
+        "science fiction",
+    ),
+    ("subjects", "genres", "反乌托邦", True, False): (
+        "反乌托邦",
+        "极权",
+        "乌托邦",
+        "dystopia",
+        "dystopian",
+        "brave new world",
     ),
     ("subjects", "genres", "太空歌剧", True, False): ("银河帝国", "基地", "沙丘", "星际航行", "星际文明"),
     ("subjects", "genres", "推理悬疑", True, False): (
@@ -316,16 +503,22 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "真相",
         "嫌疑人",
         "侦探",
+        "mystery",
+        "detective",
     ),
     ("subjects", "genres", "校园与成长", True, False): ("校园", "转学", "同学", "学校", "青春", "班级"),
     ("subjects", "genres", "动物小说", True, False): ("小猪", "蜘蛛", "动物", "毛毛虫"),
-    ("subjects", "genres", "幽默搞笑", True, False): ("搞笑", "幽默", "爆笑", "小屁孩", "风趣"),
+    ("subjects", "genres", "幽默搞笑", True, False): ("搞笑", "幽默", "爆笑", "小屁孩", "风趣", "humor", "funny"),
     ("subjects", "genres", "现实与经典文学", True, False): (
         "魔幻现实主义",
         "时代洪流",
         "活着",
         "百年孤独",
         "文学",
+        "经典",
+        "作品选",
+        "literature",
+        "classic",
     ),
     ("subjects", "genres", "工程与编程", True, False): (
         "编程",
@@ -337,13 +530,95 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "数据库",
         "机械",
         "工程",
+        "engineering",
+        "programming",
+        "coding",
+        "computer",
+        "machines",
+        "robotics",
     ),
-    ("subjects", "genres", "生命科学", True, False): ("生物", "植物", "海洋生态", "演化", "毛毛虫", "昆虫"),
-    ("subjects", "genres", "天文地理", True, False): ("宇宙", "航天", "星球", "恐龙谷", "地理"),
-    ("subjects", "genres", "历史人文", True, False): ("历史", "明朝", "智人", "万历", "革命", "文明"),
-    ("subjects", "genres", "人物传记", True, False): ("传记", "生平", "人生轨迹", "女性科学家"),
-    ("subjects", "genres", "心理与社交", True, False): ("心理学", "认知偏差", "行为心理学", "情绪", "习惯"),
-    ("subjects", "genres", "商业与管理", True, False): ("商业", "投资", "创业", "管理", "基金"),
+    ("subjects", "genres", "生命科学", True, False): (
+        "生物",
+        "植物",
+        "海洋生态",
+        "演化",
+        "毛毛虫",
+        "昆虫",
+        "biology",
+        "ecology",
+        "evolution",
+    ),
+    ("subjects", "genres", "天文地理", True, False): (
+        "宇宙",
+        "航天",
+        "星球",
+        "恐龙谷",
+        "地理",
+        "风物",
+        "astronomy",
+        "geography",
+    ),
+    ("subjects", "genres", "历史人文", True, False): (
+        "历史",
+        "明朝",
+        "智人",
+        "万历",
+        "革命",
+        "文明",
+        "政治",
+        "history",
+        "politics",
+        "political",
+        "civilization",
+    ),
+    ("subjects", "genres", "人物传记", True, False): (
+        "传记",
+        "生平",
+        "人生轨迹",
+        "女性科学家",
+        "biography",
+        "memoir",
+    ),
+    ("subjects", "genres", "艺术审美", True, False): (
+        "艺术",
+        "美术",
+        "绘画",
+        "美学",
+        "comic art",
+        "art",
+        "painting",
+        "drawing",
+    ),
+    ("subjects", "genres", "哲学思辨", True, False): (
+        "哲学",
+        "伦理",
+        "伦理学",
+        "思辨",
+        "道德",
+        "philosophy",
+        "ethics",
+        "moral",
+    ),
+    ("subjects", "genres", "心理与社交", True, False): (
+        "心理学",
+        "认知偏差",
+        "行为心理学",
+        "情绪",
+        "习惯",
+        "psychology",
+    ),
+    ("subjects", "genres", "商业与管理", True, False): (
+        "商业",
+        "投资",
+        "创业",
+        "管理",
+        "基金",
+        "经济学",
+        "economics",
+        "economy",
+        "business",
+        "finance",
+    ),
     # 开放细粒度微主题（非受控，支撑精准课题检索与语义召回）
     ("subjects", "micro_topics", "Python", False, False): (
         "python",
@@ -362,6 +637,11 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
         "卷积",
         "大模型",
         "transformer",
+        "artificial intelligence",
+        "machine learning",
+        "deep learning",
+        "neural network",
+        "smarter machines",
     ),
     ("subjects", "micro_topics", "人工智能伦理", False, False): ("算法偏见", "科技伦理", "人工智能伦理", "ai伦理"),
     ("subjects", "micro_topics", "软件工程", False, False): (
@@ -721,14 +1001,14 @@ class BookTagger:
                     [f"蓝思前缀:{lex_info.raw}"],
                 )
 
-        # 2) 六维关键词规则打分
+        # 2) 六维关键词规则打分（纯 ASCII 关键词使用词边界匹配，避免子串误报）
         for (dim, sub, tag, is_ctrl, review), keywords in self.structured_rules.items():
             raw_pts = 0.0
             hits: list[str] = []
             for kw in keywords:
                 kw_l = kw.lower()
-                in_title = kw_l in title_lower
-                in_desc = kw_l in desc_lower
+                in_title = self._keyword_matches(kw_l, title_lower)
+                in_desc = self._keyword_matches(kw_l, desc_lower)
                 if in_title or in_desc:
                     hits.append(kw)
                     if in_title:
@@ -962,6 +1242,14 @@ class BookTagger:
                 tag_weights[key] = tag_weights.get(key, 0.0) + share
 
         return tag_weights
+
+    @staticmethod
+    def _keyword_matches(kw_lower: str, text_lower: str) -> bool:
+        if not text_lower:
+            return False
+        if kw_lower.isascii():
+            return re.search(rf"(?<![a-z0-9]){re.escape(kw_lower)}(?![a-z0-9])", text_lower) is not None
+        return kw_lower in text_lower
 
     @staticmethod
     def _text_term_weights(book: Book) -> dict[str, float]:
