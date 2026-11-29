@@ -5,34 +5,25 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 import re
+from typing import Literal
 
+from pydantic import BaseModel, Field
+from pydantic_ai import Agent
+from pydantic_ai.models import Model
+
+from curio.harness_enrichment import (
+    build_model_settings,
+    resolve_harness_model,
+    resolve_reasoning_effort,
+)
 from curio.models import Book, TagSuggestion
 from curio.taxonomy import (
     ALL_GENRES,
-    ATL_SKILLS,
-    AWARD_TAGS,
-    BOOK_FORMATS,
     CONTENT_ADVISORY_LEVELS,
     CONTENT_ADVISORY_SEVERITY,
     CONTROLLED_VOCABULARIES,
-    CULTURAL_PERSPECTIVES,
-    DP_LANG_A_ATTRIBUTES,
-    DP_SUBJECTS,
-    EE_DEPTH_LEVELS,
     FICTION_GENRES,
-    IB_LEARNER_PROFILE,
-    INTEREST_LEVELS,
-    MOODS,
-    MYP_GLOBAL_CONTEXTS,
-    MYP_PROJECT_SUPPORTS,
-    NONFICTION_GENRES,
-    PACING_STYLES,
-    PROTAGONIST_TYPES,
-    PYP_SPECIFIED_CONCEPTS,
-    PYP_TRANSDISCIPLINARY_THEMES,
-    SCENARIO_TAGS,
     TAG_SYNONYMS,
-    TOK_CONNECTIONS,
     derive_length_bucket,
     normalize_interest_level,
     parse_lexile,
@@ -693,13 +684,188 @@ STRUCTURED_TAG_RULES: dict[RuleKey, tuple[str, ...]] = {
 }
 
 
+# 声明式六维槽位表：(dimension, subdimension, vocab_key, is_scalar)
+# 单一真相来源：统一驱动标签路由、受控校验、移除/覆盖与 LLM 结构化输出映射
+_ROUTABLE_SLOTS: tuple[tuple[str, str, str, bool], ...] = (
+    ("readability", "content_advisory", "content_advisory", True),
+    ("readability", "interest_levels", "interest_levels", False),
+    ("ib", "pyp_themes", "pyp_themes", False),
+    ("ib", "pyp_concepts", "pyp_concepts", False),
+    ("ib", "myp_global_contexts", "myp_global_contexts", False),
+    ("ib", "myp_projects", "myp_projects", False),
+    ("ib", "dp_subjects", "dp_subjects", False),
+    ("ib", "tok_connections", "tok_connections", False),
+    ("ib", "ee_depth", "ee_depth", True),
+    ("ib", "dp_lang_a", "dp_lang_a", False),
+    ("ib", "learner_profile", "learner_profile", False),
+    ("ib", "atl_skills", "atl_skills", False),
+    ("ib", "cultural_perspectives", "cultural_perspectives", False),
+    ("format_info", "book_format", "book_format", True),
+    ("subjects", "genres", "genres", False),
+    ("subjects", "fiction_type", "fiction_type", True),
+    ("experience", "moods", "moods", False),
+    ("experience", "pacing_styles", "pacing_styles", False),
+    ("experience", "protagonist_types", "protagonist_types", False),
+    ("operations", "scenarios", "scenarios", False),
+    ("operations", "awards", "awards", False),
+)
+
+_EXTRA_CONTROLLED_SLOTS: tuple[tuple[str, str, str, bool], ...] = (
+    ("readability", "cefr", "cefr", True),
+    ("readability", "zh_level", "zh_level", True),
+    ("format_info", "edition_type", "edition_type", True),
+    ("format_info", "length_bucket", "length_bucket", True),
+    ("format_info", "illustration_ratio", "illustration_ratio", True),
+)
+
+_LIST_SLOTS: tuple[tuple[str, str], ...] = (
+    *((dim, sub) for dim, sub, _, is_scalar in _ROUTABLE_SLOTS if not is_scalar),
+    ("subjects", "micro_topics"),
+    ("operations", "campus_tags"),
+)
+
+_TAG_ROUTING: dict[str, tuple[str, str, bool]] = {
+    tag: (dim, sub, is_scalar)
+    for dim, sub, vocab_key, is_scalar in _ROUTABLE_SLOTS
+    for tag in CONTROLLED_VOCABULARIES[vocab_key]
+}
+
+TAGGABLE_CONTROLLED_TAGS: tuple[str, ...] = tuple(
+    tag for tag in _TAG_ROUTING if tag not in CONTENT_ADVISORY_LEVELS
+)
+
+_LLM_PROMPT_GROUPS: tuple[tuple[str, str], ...] = (
+    ("心智适读学段", "interest_levels"),
+    ("PYP超学科主题", "pyp_themes"),
+    ("PYP重要概念", "pyp_concepts"),
+    ("MYP全球背景", "myp_global_contexts"),
+    ("MYP项目支持", "myp_projects"),
+    ("DP学科", "dp_subjects"),
+    ("TOK关联", "tok_connections"),
+    ("EE文献深度", "ee_depth"),
+    ("DP文学属性", "dp_lang_a"),
+    ("IB学习者目标", "learner_profile"),
+    ("ATL技能", "atl_skills"),
+    ("多元文化视角", "cultural_perspectives"),
+    ("载体形态", "book_format"),
+    ("虚构/非虚构", "fiction_type"),
+    ("标准体裁", "genres"),
+    ("情绪氛围", "moods"),
+    ("叙事节奏与风格", "pacing_styles"),
+    ("主角特征", "protagonist_types"),
+    ("校本功能场景", "scenarios"),
+    ("奖项荣誉", "awards"),
+)
+
+
+class ControlledTag(BaseModel):
+    """受控词表标签（由 JSON Schema 枚举强约束）及原文依据。"""
+
+    tag: Literal[*TAGGABLE_CONTROLLED_TAGS]
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: str = Field(description="简介中直接支持该标签的原文片段")
+
+
+class OpenTopic(BaseModel):
+    """开放细粒度探究微主题（2-8字）及原文依据。"""
+
+    tag: str = Field(description="细粒度探究微主题，2-8字")
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: str = Field(description="简介中直接支持该主题的原文片段")
+
+
+class BookTagOutput(BaseModel):
+    """LLM 结构化六维图书打标输出（方案三：受控枚举 + 开放微主题 + 安全分级 + 拒答）。"""
+
+    insufficient_context: bool = Field(
+        default=False,
+        description="若简介过短或仅为营销宣传语、缺乏实质内容则设为 true",
+    )
+    content_advisory: Literal[*CONTENT_ADVISORY_LEVELS] = Field(
+        default="全龄安全",
+        description="K-12 内容敏感度护栏分级（宁严勿松）",
+    )
+    advisory_evidence: str = Field(
+        default="",
+        description="非全龄安全时必须给出简介中的原文依据",
+    )
+    controlled_tags: list[ControlledTag] = Field(default_factory=list)
+    micro_topics: list[OpenTopic] = Field(default_factory=list)
+
+
+def _build_tagging_instructions() -> str:
+    vocab_lines = "\n".join(
+        f"- {label}：{'、'.join(CONTROLLED_VOCABULARIES[key])}"
+        for label, key in _LLM_PROMPT_GROUPS
+    )
+    return (
+        "你是 Curio（奇阅）IB K-12 双语图书馆的图书多维打标专家。请仅根据提供的书籍元数据与简介完成结构化打标：\n"
+        "1. controlled_tags 必须严格从以下受控词表中选择，严禁造词；优先覆盖适读学段、题材、IB课程、阅读体验等活跃维度。\n"
+        "2. micro_topics 输出 1~3 个 2~8 字的开放细粒度探究微主题（如「海洋微塑料」「算法偏见」）。\n"
+        "3. 每个标签必须附带 0~1 的 confidence 与简介原文依据 evidence；无依据不得臆测。\n"
+        "4. 若简介过短或仅为营销赞誉、缺乏实质情节/主题信息，设 insufficient_context=true 并留空标签列表。\n"
+        "5. content_advisory 独立执行 K-12 安全审查（全龄安全 / 轻度冲突 / 高年级慎读，宁严勿松），非全龄安全必须填写 advisory_evidence。\n\n"
+        f"受控词表：\n{vocab_lines}"
+    )
+
+
+def _build_book_prompt(book: Book) -> str:
+    lines = [
+        f"书名：{book.title}",
+        f"作者：{book.author}",
+        f"语种：{book.language}",
+    ]
+    if book.readability.lexile:
+        lines.append(f"蓝思：{book.readability.lexile}")
+    if book.format_info.page_count:
+        lines.append(f"页数：{book.format_info.page_count}")
+    if book.readability.interest_levels:
+        lines.append(f"已知适读学段：{', '.join(book.readability.interest_levels)}")
+    if book.subjects.fiction_type:
+        lines.append(f"已知分类：{book.subjects.fiction_type}")
+    lines.append(f"简介：{book.description}")
+    return "\n".join(lines)
+
+
+def create_book_tagging_agent(
+    model: str | Model,
+    *,
+    reasoning_effort: str | None = None,
+) -> tuple[Agent[None, BookTagOutput], str]:
+    """创建基于 Pydantic AI 结构化输出的六维图书打标 Agent（方案三）。"""
+    resolved_model, model_label, is_external_llm = resolve_harness_model(model)
+    resolved_effort = (
+        resolve_reasoning_effort(model, reasoning_effort) if is_external_llm else None
+    )
+    model_settings = build_model_settings(
+        model_label,
+        is_external_llm=is_external_llm,
+        reasoning_effort=resolved_effort,
+    )
+    agent: Agent[None, BookTagOutput] = Agent(
+        resolved_model,
+        output_type=BookTagOutput,
+        instructions=_build_tagging_instructions(),
+        model_settings=model_settings,
+    )
+    return agent, model_label
+
+
+def _append_unique(target: list[str], value: str) -> None:
+    if all(existing.lower() != value.lower() for existing in target):
+        target.append(value)
+
+
 class BookTagger:
-    """IB K-12 书籍多维标签管理、受控词表校验与自动冷启动打标引擎。"""
+    """IB K-12 书籍多维标签管理、受控词表校验与自动打标引擎（支持 LLM 结构化输出与离线规则兜底）。"""
 
     def __init__(
         self,
         structured_rules: dict[RuleKey, tuple[str, ...]] | None = None,
         synonyms: dict[str, str] | None = None,
+        *,
+        model: str | Model | None = None,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.structured_rules: dict[RuleKey, tuple[str, ...]] = dict(
             structured_rules or STRUCTURED_TAG_RULES
@@ -707,6 +873,14 @@ class BookTagger:
         self.synonyms: dict[str, str] = {
             k.strip().lower(): v for k, v in (synonyms or DEFAULT_TAG_SYNONYMS).items()
         }
+        self._agent: Agent[None, BookTagOutput] | None = None
+        self.model_name: str | None = None
+        if model is not None and (
+            isinstance(model, Model) or resolve_harness_model(model)[2]
+        ):
+            self._agent, self.model_name = create_book_tagging_agent(
+                model, reasoning_effort=reasoning_effort
+            )
 
     def normalize_tag(self, raw_tag: str) -> str:
         """清洗并归一化单个标签（去空白 + 中英双语同义词映射）。"""
@@ -738,77 +912,18 @@ class BookTagger:
         if not norm:
             return ("subjects", "micro_topics", False)
 
-        def _append_unique(target: list[str], value: str) -> None:
-            if all(existing.lower() != value.lower() for existing in target):
-                target.append(value)
+        slot = _TAG_ROUTING.get(norm)
+        if slot is not None:
+            dim, sub, is_scalar = slot
+            container = getattr(book, dim)
+            if is_scalar:
+                setattr(container, sub, norm)
+            else:
+                _append_unique(getattr(container, sub), norm)
+            if sub == "genres" and book.subjects.fiction_type is None:
+                book.subjects.fiction_type = "虚构" if norm in FICTION_GENRES else "非虚构"
+            return (dim, sub, True)
 
-        if norm in CONTENT_ADVISORY_LEVELS:
-            book.readability.content_advisory = norm
-            return ("readability", "content_advisory", True)
-        if norm in INTEREST_LEVELS:
-            _append_unique(book.readability.interest_levels, norm)
-            return ("readability", "interest_levels", True)
-        if norm in PYP_TRANSDISCIPLINARY_THEMES:
-            _append_unique(book.ib.pyp_themes, norm)
-            return ("ib", "pyp_themes", True)
-        if norm in PYP_SPECIFIED_CONCEPTS:
-            _append_unique(book.ib.pyp_concepts, norm)
-            return ("ib", "pyp_concepts", True)
-        if norm in MYP_GLOBAL_CONTEXTS:
-            _append_unique(book.ib.myp_global_contexts, norm)
-            return ("ib", "myp_global_contexts", True)
-        if norm in MYP_PROJECT_SUPPORTS:
-            _append_unique(book.ib.myp_projects, norm)
-            return ("ib", "myp_projects", True)
-        if norm in DP_SUBJECTS:
-            _append_unique(book.ib.dp_subjects, norm)
-            return ("ib", "dp_subjects", True)
-        if norm in TOK_CONNECTIONS:
-            _append_unique(book.ib.tok_connections, norm)
-            return ("ib", "tok_connections", True)
-        if norm in EE_DEPTH_LEVELS:
-            book.ib.ee_depth = norm
-            return ("ib", "ee_depth", True)
-        if norm in DP_LANG_A_ATTRIBUTES:
-            _append_unique(book.ib.dp_lang_a, norm)
-            return ("ib", "dp_lang_a", True)
-        if norm in IB_LEARNER_PROFILE:
-            _append_unique(book.ib.learner_profile, norm)
-            return ("ib", "learner_profile", True)
-        if norm in ATL_SKILLS:
-            _append_unique(book.ib.atl_skills, norm)
-            return ("ib", "atl_skills", True)
-        if norm in CULTURAL_PERSPECTIVES:
-            _append_unique(book.ib.cultural_perspectives, norm)
-            return ("ib", "cultural_perspectives", True)
-        if norm in BOOK_FORMATS:
-            book.format_info.book_format = norm
-            return ("format_info", "book_format", True)
-        if norm in ALL_GENRES:
-            _append_unique(book.subjects.genres, norm)
-            if book.subjects.fiction_type is None:
-                book.subjects.fiction_type = (
-                    "虚构" if norm in FICTION_GENRES else "非虚构"
-                )
-            return ("subjects", "genres", True)
-        if norm in ("虚构", "非虚构"):
-            book.subjects.fiction_type = norm
-            return ("subjects", "fiction_type", True)
-        if norm in MOODS:
-            _append_unique(book.experience.moods, norm)
-            return ("experience", "moods", True)
-        if norm in PACING_STYLES:
-            _append_unique(book.experience.pacing_styles, norm)
-            return ("experience", "pacing_styles", True)
-        if norm in PROTAGONIST_TYPES:
-            _append_unique(book.experience.protagonist_types, norm)
-            return ("experience", "protagonist_types", True)
-        if norm in SCENARIO_TAGS:
-            _append_unique(book.operations.scenarios, norm)
-            return ("operations", "scenarios", True)
-        if norm in AWARD_TAGS:
-            _append_unique(book.operations.awards, norm)
-            return ("operations", "awards", True)
         if norm == "沧海遗珠" or "书单" in norm or "推荐" in norm:
             _append_unique(book.operations.campus_tags, norm)
             return ("operations", "campus_tags", False)
@@ -830,27 +945,8 @@ class BookTagger:
         book.tags = [
             t for t in book.tags if self.normalize_tag(t).lower() not in to_remove
         ]
-        for list_field in (
-            book.readability.interest_levels,
-            book.ib.pyp_themes,
-            book.ib.pyp_concepts,
-            book.ib.myp_global_contexts,
-            book.ib.myp_projects,
-            book.ib.dp_subjects,
-            book.ib.tok_connections,
-            book.ib.dp_lang_a,
-            book.ib.learner_profile,
-            book.ib.atl_skills,
-            book.ib.cultural_perspectives,
-            book.subjects.genres,
-            book.subjects.micro_topics,
-            book.experience.moods,
-            book.experience.pacing_styles,
-            book.experience.protagonist_types,
-            book.operations.scenarios,
-            book.operations.awards,
-            book.operations.campus_tags,
-        ):
+        for dim, sub in _LIST_SLOTS:
+            list_field = getattr(getattr(book, dim), sub)
             list_field[:] = [
                 x for x in list_field if self.normalize_tag(x).lower() not in to_remove
             ]
@@ -866,52 +962,21 @@ class BookTagger:
     def validate_book_controlled_tags(self, book: Book) -> list[str]:
         """校验书籍所有受控枚举字段是否严格落在受控词表内，返回违规描述列表。"""
         errors: list[str] = []
-
-        def _check_many(field_name: str, values: Iterable[str]) -> None:
-            allowed = set(CONTROLLED_VOCABULARIES[field_name])
-            for v in values:
-                if v not in allowed:
-                    errors.append(f"{field_name} 包含非受控词表项: '{v}'")
-
-        def _check_one(field_name: str, value: str | None) -> None:
-            if value is None:
-                return
-            if value not in CONTROLLED_VOCABULARIES[field_name]:
-                errors.append(f"{field_name} 取值不在受控词表内: '{value}'")
-
-        _check_many("interest_levels", book.readability.interest_levels)
-        _check_one("cefr", book.readability.cefr)
-        _check_one("zh_level", book.readability.zh_level)
-        _check_one("content_advisory", book.readability.content_advisory)
+        if book.language not in CONTROLLED_VOCABULARIES["language"]:
+            errors.append(f"language 取值不在受控词表内: '{book.language}'")
         if book.readability.lexile and parse_lexile(book.readability.lexile) is None:
             errors.append(f"lexile 格式无效: '{book.readability.lexile}'")
 
-        _check_many("pyp_themes", book.ib.pyp_themes)
-        _check_many("pyp_concepts", book.ib.pyp_concepts)
-        _check_many("myp_global_contexts", book.ib.myp_global_contexts)
-        _check_many("myp_projects", book.ib.myp_projects)
-        _check_many("dp_subjects", book.ib.dp_subjects)
-        _check_many("tok_connections", book.ib.tok_connections)
-        _check_one("ee_depth", book.ib.ee_depth)
-        _check_many("dp_lang_a", book.ib.dp_lang_a)
-        _check_many("learner_profile", book.ib.learner_profile)
-        _check_many("atl_skills", book.ib.atl_skills)
-        _check_many("cultural_perspectives", book.ib.cultural_perspectives)
-
-        _check_one("language", book.language)
-        _check_one("edition_type", book.format_info.edition_type)
-        _check_one("book_format", book.format_info.book_format)
-        _check_one("length_bucket", book.format_info.length_bucket)
-        _check_one("illustration_ratio", book.format_info.illustration_ratio)
-
-        _check_one("fiction_type", book.subjects.fiction_type)
-        _check_many("genres", book.subjects.genres)
-        _check_many("moods", book.experience.moods)
-        _check_many("pacing_styles", book.experience.pacing_styles)
-        _check_many("protagonist_types", book.experience.protagonist_types)
-        _check_many("scenarios", book.operations.scenarios)
-        _check_many("awards", book.operations.awards)
-
+        for dim, sub, vocab_key, is_scalar in (*_ROUTABLE_SLOTS, *_EXTRA_CONTROLLED_SLOTS):
+            allowed = CONTROLLED_VOCABULARIES[vocab_key]
+            val = getattr(getattr(book, dim), sub)
+            if is_scalar:
+                if val is not None and val not in allowed:
+                    errors.append(f"{vocab_key} 取值不在受控词表内: '{val}'")
+            else:
+                for item in val:
+                    if item not in allowed:
+                        errors.append(f"{vocab_key} 包含非受控词表项: '{item}'")
         return errors
 
     def suggest_tags(
@@ -922,221 +987,63 @@ class BookTagger:
         min_score: float = 0.25,
         exclude_existing: bool = False,
     ) -> list[TagSuggestion]:
-        """为书籍自动推断多维候选标签（冷启动规则 + 外部元数据信号 + 语料近邻迁移）。"""
-        title_lower = book.title.lower()
-        desc_lower = book.description.lower()
+        """为书籍自动推断多维候选标签：配置 LLM 时使用结构化输出（方案三），否则使用规则与近邻迁移。"""
+        raw: list[TagSuggestion] = self._lexile_suggestions(book)
+        if self._agent is not None:
+            raw.extend(self._llm_suggestions(book, min_score))
+        else:
+            raw.extend(self._rule_and_knn_suggestions(book, corpus))
 
-        scored: dict[str, tuple[float, str, str, bool, bool, list[str]]] = {}
-
-        def _accumulate(
-            dimension: str,
-            subdimension: str,
-            tag: str,
-            delta: float,
-            is_controlled: bool,
-            needs_review: bool,
-            evidence: Iterable[str],
-        ) -> None:
-            prev = scored.get(tag)
+        merged: dict[str, TagSuggestion] = {}
+        for s in raw:
+            prev = merged.get(s.tag)
             if prev is None:
-                scored[tag] = (
-                    min(1.0, delta),
-                    dimension,
-                    subdimension,
-                    is_controlled,
-                    needs_review,
-                    list(evidence),
-                )
+                merged[s.tag] = s
             else:
-                old_score, dim, sub, ctrl, rev, hits = prev
-                scored[tag] = (
-                    min(1.0, old_score + delta),
-                    dim,
-                    sub,
-                    ctrl,
-                    rev or needs_review,
-                    [*hits, *evidence],
+                merged[s.tag] = TagSuggestion(
+                    tag=s.tag,
+                    score=round(min(1.0, max(prev.score, s.score)), 4),
+                    matched_keywords=tuple(
+                        dict.fromkeys((*prev.matched_keywords, *s.matched_keywords))
+                    ),
+                    dimension=prev.dimension,
+                    subdimension=prev.subdimension,
+                    is_controlled=prev.is_controlled,
+                    needs_review=prev.needs_review or s.needs_review,
                 )
-
-        # 1) 外部元数据硬信号推断（蓝思前缀、页数、零借阅沧海遗珠）
-        lex_info = parse_lexile(book.readability.lexile)
-        if lex_info:
-            if lex_info.prefix == "HL":
-                _accumulate(
-                    "operations",
-                    "scenarios",
-                    "Hi-Lo(高兴趣低难度)",
-                    1.0,
-                    True,
-                    False,
-                    [f"蓝思前缀:{lex_info.raw}"],
-                )
-                _accumulate(
-                    "operations",
-                    "scenarios",
-                    "EAL分级阅读",
-                    0.90,
-                    True,
-                    False,
-                    [f"蓝思前缀:{lex_info.raw}"],
-                )
-            elif lex_info.prefix == "AD":
-                _accumulate(
-                    "operations",
-                    "scenarios",
-                    "大声朗读(Read-Aloud)",
-                    1.0,
-                    True,
-                    False,
-                    [f"蓝思前缀:{lex_info.raw}"],
-                )
-            elif lex_info.prefix == "GN":
-                _accumulate(
-                    "format_info",
-                    "book_format",
-                    "图像小说/漫画",
-                    1.0,
-                    True,
-                    False,
-                    [f"蓝思前缀:{lex_info.raw}"],
-                )
-
-        # 2) 六维关键词规则打分（纯 ASCII 关键词使用词边界匹配，避免子串误报）
-        for (dim, sub, tag, is_ctrl, review), keywords in self.structured_rules.items():
-            raw_pts = 0.0
-            hits: list[str] = []
-            for kw in keywords:
-                kw_l = kw.lower()
-                in_title = self._keyword_matches(kw_l, title_lower)
-                in_desc = self._keyword_matches(kw_l, desc_lower)
-                if in_title or in_desc:
-                    hits.append(kw)
-                    if in_title:
-                        raw_pts += 1.0
-                    if in_desc:
-                        raw_pts += 0.55
-            if raw_pts > 0.0:
-                conf = min(1.0, raw_pts / 1.4)
-                _accumulate(dim, sub, tag, conf, is_ctrl, review, hits)
-
-        # 3) 语料库多维近邻标签迁移（kNN Tag Propagation）
-        if corpus:
-            labeled_others = [
-                b for b in corpus if b.id != book.id and (b.tags or b.subjects.genres)
-            ]
-            if labeled_others:
-                knn_scores = self._knn_tag_scores(book, labeled_others)
-                for (dim, sub, tag, is_ctrl), knn_score in knn_scores.items():
-                    if dim == "readability" and sub == "content_advisory":
-                        continue
-                    _accumulate(
-                        dim,
-                        sub,
-                        tag,
-                        knn_score * 0.60,
-                        is_ctrl,
-                        False,
-                        ["相似馆藏迁移"],
-                    )
 
         existing_keys = {
             t.lower() for t in book.all_tags(include_metadata_badges=True)
         }
-        suggestions: list[TagSuggestion] = []
-        for tag, (score, dim, sub, is_ctrl, review, hits) in scored.items():
-            if score < min_score:
-                continue
-            if exclude_existing and tag.lower() in existing_keys:
-                continue
-            suggestions.append(
-                TagSuggestion(
-                    tag=tag,
-                    score=round(min(1.0, score), 4),
-                    matched_keywords=tuple(dict.fromkeys(hits)),
-                    dimension=dim,
-                    subdimension=sub,
-                    is_controlled=is_ctrl,
-                    needs_review=review,
-                )
-            )
+        candidates = [
+            s
+            for s in merged.values()
+            if s.score >= min_score
+            and not (exclude_existing and s.tag.lower() in existing_keys)
+        ]
+        return self._select_balanced(candidates, max_tags)
 
-        suggestions.sort(
-            key=lambda s: (
-                0 if s.subdimension == "content_advisory" else 1,
-                -s.score,
-                s.dimension,
-                s.tag,
-            )
-        )
-
-        # 多维均衡截断：优先保障安全护栏与各活跃维度的代表性首推标签不因单一维度扎堆而被挤出
-        selected: list[TagSuggestion] = []
-        selected_tags: set[str] = set()
-
-        for s in suggestions:
-            if s.subdimension == "content_advisory" and len(selected) < max_tags:
-                selected.append(s)
-                selected_tags.add(s.tag)
-
-        seen_dims: set[str] = {s.dimension for s in selected}
-        for s in suggestions:
-            if len(selected) >= max_tags:
-                break
-            if s.tag in selected_tags:
-                continue
-            if s.dimension not in seen_dims:
-                selected.append(s)
-                selected_tags.add(s.tag)
-                seen_dims.add(s.dimension)
-
-        for s in suggestions:
-            if len(selected) >= max_tags:
-                break
-            if s.tag not in selected_tags:
-                selected.append(s)
-                selected_tags.add(s.tag)
-
-        selected.sort(key=lambda s: (-s.score, s.dimension, s.tag))
-        return selected
-
-    def auto_tag_book(
+    def apply_suggestions(
         self,
         book: Book,
-        corpus: list[Book] | None = None,
-        max_tags: int = 8,
-        min_score: float = 0.25,
+        suggestions: Iterable[TagSuggestion],
+        *,
         overwrite: bool = False,
     ) -> list[TagSuggestion]:
-        """自动推断多维标签并写回 `book` 的六维槽位与通用标签列表。"""
+        """将候选标签写回 ``book`` 的六维槽位与通用标签列表。"""
+        suggestion_list = list(suggestions)
         if book.format_info.page_count and not book.format_info.length_bucket:
             book.format_info.length_bucket = derive_length_bucket(
                 book.format_info.page_count
             )
 
-        suggestions = self.suggest_tags(
-            book=book,
-            corpus=corpus,
-            max_tags=max_tags,
-            min_score=min_score,
-            exclude_existing=not overwrite,
-        )
-
         if overwrite:
             book.tags = []
-            book.subjects.genres = []
-            book.subjects.micro_topics = []
-            book.ib.pyp_themes = []
-            book.ib.pyp_concepts = []
-            book.ib.myp_global_contexts = []
-            book.ib.dp_subjects = []
-            book.ib.tok_connections = []
-            book.ib.learner_profile = []
-            book.experience.moods = []
-            book.experience.pacing_styles = []
-            book.operations.scenarios = []
+            for dim, sub in _LIST_SLOTS:
+                getattr(getattr(book, dim), sub).clear()
 
         summary_tags: list[str] = []
-        for s in suggestions:
+        for s in suggestion_list:
             if s.subdimension == "content_advisory":
                 cur_sev = CONTENT_ADVISORY_SEVERITY.get(
                     book.readability.content_advisory, 0
@@ -1151,7 +1058,212 @@ class BookTagger:
 
         if summary_tags:
             book.tags = self.normalize_tags([*book.tags, *summary_tags])
+        return suggestion_list
+
+    def auto_tag_book(
+        self,
+        book: Book,
+        corpus: list[Book] | None = None,
+        max_tags: int = 8,
+        min_score: float = 0.25,
+        overwrite: bool = False,
+    ) -> list[TagSuggestion]:
+        """自动推断多维标签并写回 ``book`` 的六维槽位与通用标签列表。"""
+        suggestions = self.suggest_tags(
+            book=book,
+            corpus=corpus,
+            max_tags=max_tags,
+            min_score=min_score,
+            exclude_existing=not overwrite,
+        )
+        return self.apply_suggestions(book, suggestions, overwrite=overwrite)
+
+    @staticmethod
+    def _lexile_suggestions(book: Book) -> list[TagSuggestion]:
+        lex = parse_lexile(book.readability.lexile)
+        if not lex or not lex.prefix:
+            return []
+        ev = (f"蓝思前缀:{lex.raw}",)
+        mapping: dict[str, tuple[tuple[str, str, str, float], ...]] = {
+            "HL": (
+                ("operations", "scenarios", "Hi-Lo(高兴趣低难度)", 1.0),
+                ("operations", "scenarios", "EAL分级阅读", 0.90),
+            ),
+            "AD": (("operations", "scenarios", "大声朗读(Read-Aloud)", 1.0),),
+            "GN": (("format_info", "book_format", "图像小说/漫画", 1.0),),
+        }
+        return [
+            TagSuggestion(
+                tag=tag,
+                score=score,
+                matched_keywords=ev,
+                dimension=dim,
+                subdimension=sub,
+            )
+            for dim, sub, tag, score in mapping.get(lex.prefix, ())
+        ]
+
+    def _llm_suggestions(self, book: Book, min_score: float) -> list[TagSuggestion]:
+        assert self._agent is not None
+        if not book.description.strip():
+            return []
+
+        output = self._agent.run_sync(_build_book_prompt(book)).output
+        if output.insufficient_context:
+            return []
+
+        suggestions: list[TagSuggestion] = []
+        if output.content_advisory != "全龄安全":
+            ev = output.advisory_evidence.strip()
+            suggestions.append(
+                TagSuggestion(
+                    tag=output.content_advisory,
+                    score=1.0,
+                    matched_keywords=(ev,) if ev else (),
+                    dimension="readability",
+                    subdimension="content_advisory",
+                    is_controlled=True,
+                    needs_review=True,
+                )
+            )
+
+        for item in output.controlled_tags:
+            ev = item.evidence.strip()
+            if not ev or item.confidence < min_score:
+                continue
+            dim, sub, _ = _TAG_ROUTING[item.tag]
+            suggestions.append(
+                TagSuggestion(
+                    tag=item.tag,
+                    score=round(item.confidence, 4),
+                    matched_keywords=(ev,),
+                    dimension=dim,
+                    subdimension=sub,
+                    is_controlled=True,
+                    needs_review=False,
+                )
+            )
+
+        for item in output.micro_topics:
+            ev = item.evidence.strip()
+            topic = self.normalize_tag(item.tag)
+            if not topic or not ev or item.confidence < min_score:
+                continue
+            suggestions.append(
+                TagSuggestion(
+                    tag=topic,
+                    score=round(item.confidence, 4),
+                    matched_keywords=(ev,),
+                    dimension="subjects",
+                    subdimension="micro_topics",
+                    is_controlled=False,
+                    needs_review=False,
+                )
+            )
         return suggestions
+
+    def _rule_and_knn_suggestions(
+        self,
+        book: Book,
+        corpus: list[Book] | None,
+    ) -> list[TagSuggestion]:
+        title_lower = book.title.lower()
+        desc_lower = book.description.lower()
+        scored: dict[str, tuple[float, str, str, bool, bool, list[str]]] = {}
+
+        def _add(
+            dim: str,
+            sub: str,
+            tag: str,
+            delta: float,
+            is_ctrl: bool,
+            review: bool,
+            evidence: Iterable[str],
+        ) -> None:
+            prev = scored.get(tag)
+            if prev is None:
+                scored[tag] = (min(1.0, delta), dim, sub, is_ctrl, review, list(evidence))
+            else:
+                old, d, s, c, r, hits = prev
+                scored[tag] = (min(1.0, old + delta), d, s, c, r or review, [*hits, *evidence])
+
+        for (dim, sub, tag, is_ctrl, review), keywords in self.structured_rules.items():
+            pts = 0.0
+            hits: list[str] = []
+            for kw in keywords:
+                kw_l = kw.lower()
+                in_title = self._keyword_matches(kw_l, title_lower)
+                in_desc = self._keyword_matches(kw_l, desc_lower)
+                if in_title or in_desc:
+                    hits.append(kw)
+                    pts += (1.0 if in_title else 0.0) + (0.55 if in_desc else 0.0)
+            if pts > 0.0:
+                _add(dim, sub, tag, min(1.0, pts / 1.4), is_ctrl, review, hits)
+
+        if corpus:
+            labeled = [
+                b for b in corpus if b.id != book.id and (b.tags or b.subjects.genres)
+            ]
+            if labeled:
+                for (dim, sub, tag, is_ctrl), knn_score in self._knn_tag_scores(
+                    book, labeled
+                ).items():
+                    if dim == "readability" and sub == "content_advisory":
+                        continue
+                    _add(dim, sub, tag, knn_score * 0.60, is_ctrl, False, ["相似馆藏迁移"])
+
+        return [
+            TagSuggestion(
+                tag=tag,
+                score=round(min(1.0, score), 4),
+                matched_keywords=tuple(dict.fromkeys(hits)),
+                dimension=dim,
+                subdimension=sub,
+                is_controlled=is_ctrl,
+                needs_review=review,
+            )
+            for tag, (score, dim, sub, is_ctrl, review, hits) in scored.items()
+        ]
+
+    @staticmethod
+    def _select_balanced(
+        suggestions: list[TagSuggestion],
+        max_tags: int,
+    ) -> list[TagSuggestion]:
+        suggestions.sort(
+            key=lambda s: (
+                0 if s.subdimension == "content_advisory" else 1,
+                -s.score,
+                s.dimension,
+                s.tag,
+            )
+        )
+        selected: list[TagSuggestion] = []
+        selected_tags: set[str] = set()
+
+        for s in suggestions:
+            if s.subdimension == "content_advisory" and len(selected) < max_tags:
+                selected.append(s)
+                selected_tags.add(s.tag)
+
+        seen_dims: set[str] = {s.dimension for s in selected}
+        for s in suggestions:
+            if len(selected) >= max_tags:
+                break
+            if s.tag not in selected_tags and s.dimension not in seen_dims:
+                selected.append(s)
+                selected_tags.add(s.tag)
+                seen_dims.add(s.dimension)
+
+        for s in suggestions:
+            if len(selected) >= max_tags:
+                break
+            if s.tag not in selected_tags:
+                selected.append(s)
+                selected_tags.add(s.tag)
+
+        selected.sort(key=lambda s: (-s.score, s.dimension, s.tag))
+        return selected
 
     @staticmethod
     def tag_statistics(books: Iterable[Book]) -> list[tuple[str, int]]:
@@ -1230,7 +1342,6 @@ class BookTagger:
                 ),
                 *(("experience", "moods", m, True) for m in neighbor.experience.moods),
             ]
-            # 兼容仅有扁平 tags 的旧数据
             for raw_t in neighbor.tags:
                 norm_t = self.normalize_tag(raw_t)
                 if norm_t in ALL_GENRES:

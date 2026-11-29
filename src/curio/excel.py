@@ -1512,7 +1512,10 @@ def tag_excel_books(
             f"当前表头: {sheet_data.header_list}"
         )
 
-    active_tagger = tagger or BookTagger()
+    active_tagger = tagger or BookTagger(
+        model=agent_model or ("auto" if metadata_fetcher is None else None),
+        reasoning_effort=reasoning_effort,
+    )
     owned_fetcher: BookMetadataHarness | None = None
     active_fetcher = metadata_fetcher
     if active_fetcher is None:
