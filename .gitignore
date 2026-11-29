@@ -17,7 +17,6 @@ build/
 *.sqlite3-wal
 *.sqlite3-shm
 audit*.json
-*_tagged.xlsx
 ~$*.xlsx
 
 # IDE & OS
