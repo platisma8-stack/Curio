@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from curio.excel import tag_excel_books
 from curio.models import (
     Book,
     FormatEffortProfile,
@@ -470,6 +471,41 @@ def cmd_demo(repo: LibraryRepository, _args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_tag_excel(repo: LibraryRepository, args: argparse.Namespace) -> int:
+    corpus = None if args.no_corpus else repo.list_books()
+    try:
+        result = tag_excel_books(
+            input_path=args.input,
+            output_path=args.output,
+            sheet=args.sheet,
+            tag_column=args.tag_column,
+            separator=args.separator,
+            tag_format=args.tag_format,
+            max_tags=args.max_tags,
+            min_score=args.min_score,
+            corpus=corpus,
+            header_row=args.header_row,
+            overwrite_existing_column=not args.always_append,
+        )
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 1
+
+    print(
+        f"已完成 Excel 图书批量打标：工作表 [{result.sheet_name}]，"
+        f"共处理 {result.tagged_rows}/{result.total_rows} 条记录，"
+        f"标签写入列 {result.column_letter}（{result.tag_column}）。"
+    )
+    print(f"输出文件: {result.output_path}")
+    for entry in result.entries:
+        review_flag = " ⚠️[建议馆员复核]" if entry.needs_review else ""
+        print(
+            f"  - 第 {entry.row_number} 行 《{entry.title}》 -> "
+            f"{entry.formatted_tags or '（无标签）'}{review_flag}"
+        )
+    return 0
+
+
 def _add_filter_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--grade", help="按读者年级或适读学段过滤（如 KG, G4, G6-G8, G11）")
     parser.add_argument("--advisory", help="最高允许内容敏感度（全龄安全 / 轻度冲突 / 高年级慎读）")
@@ -590,6 +626,42 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_demo = sub.add_parser("demo", help="运行完整的 IB K-12 打标签、安全护栏与分角色推荐演示")
     p_demo.set_defaults(func=cmd_demo)
+
+    p_excel = sub.add_parser(
+        "tag-excel",
+        aliases=["excel"],
+        help="读取书籍信息 Excel（.xlsx），自动打标并在原表后追加标签列输出新 Excel",
+    )
+    p_excel.add_argument("input", type=Path, help="输入的书籍信息 Excel（.xlsx）文件路径")
+    p_excel.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        help="输出的 Excel 文件路径（默认在同目录生成 <原文件名>_tagged.xlsx）",
+    )
+    p_excel.add_argument("--sheet", help="指定工作表名称或 1-based 序号（默认读取首个工作表）")
+    p_excel.add_argument("--header-row", type=int, default=1, help="表头所在行号（默认: 1）")
+    p_excel.add_argument("--tag-column", default="标签", help="新增标签列的表头名称（默认: 标签）")
+    p_excel.add_argument(
+        "--tag-format",
+        choices=("flat", "grouped", "junior"),
+        default="flat",
+        help="标签列展示格式：flat(逗号分隔) / grouped(按维度分组) / junior(低年级趣味图标)",
+    )
+    p_excel.add_argument("--separator", default=", ", help="flat/junior 模式下的标签分隔符（默认: ', '）")
+    p_excel.add_argument("--max-tags", type=int, default=8, help="每本书最多输出标签数（默认: 8）")
+    p_excel.add_argument("--min-score", type=float, default=0.25, help="自动打标最低置信度阈值（默认: 0.25）")
+    p_excel.add_argument(
+        "--no-corpus",
+        action="store_true",
+        help="仅使用规则与索书号/馆藏地元数据打标，不启用书库 kNN 近邻迁移",
+    )
+    p_excel.add_argument(
+        "--always-append",
+        action="store_true",
+        help="即使原表已存在同名标签列，也强制在最右侧追加新列",
+    )
+    p_excel.set_defaults(func=cmd_tag_excel)
 
     return parser
 

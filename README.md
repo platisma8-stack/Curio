@@ -34,21 +34,24 @@ Curio/
 ├── pyproject.toml
 ├── README.md
 ├── data/
-│   └── library.json         # 内置 24 本 IB K-12 全学段馆藏、6 位师生画像与评分数据
+│   ├── Book Data Sample.xlsx # 图书馆编目 Excel 示例文件（中英文书目、索书号与馆藏地）
+│   └── library.json          # 内置 24 本 IB K-12 全学段馆藏、6 位师生画像与评分数据
 ├── src/
 │   └── curio/
 │       ├── __init__.py
 │       ├── __main__.py
-│       ├── taxonomy.py      # 六维受控词表、蓝思解析、安全护栏规则、角色视图与 JSON Schema
-│       ├── models.py        # Book 六维模型、ReaderProfile、RecommendationFilter 等
-│       ├── text_utils.py    # 中英文分词、TF-IDF 向量化与余弦相似度
-│       ├── tagging.py       # 多维归一化、受控词表校验与冷启动自动打标引擎
-│       ├── recommender.py   # 安全护栏、i+1语言进阶、丛书续推、五域TF-IDF与协同过滤推荐
-│       ├── sample_data.py   # 覆盖 KG / PYP / MYP / DP 的双语馆藏与师生画像示例
-│       ├── storage.py       # JSON 持久化与多维检索仓库
-│       └── cli.py           # 命令行交互工具 (curio)
+│       ├── taxonomy.py       # 六维受控词表、蓝思解析、安全护栏规则、角色视图与 JSON Schema
+│       ├── models.py         # Book 六维模型、ReaderProfile、RecommendationFilter 等
+│       ├── text_utils.py     # 中英文分词、TF-IDF 向量化与余弦相似度
+│       ├── tagging.py        # 多维归一化、受控词表校验与冷启动自动打标引擎
+│       ├── excel.py          # 纯 Python .xlsx 批量读取、索书号/馆藏地解析与标签列回写工具
+│       ├── recommender.py    # 安全护栏、i+1语言进阶、丛书续推、五域TF-IDF与协同过滤推荐
+│       ├── sample_data.py    # 覆盖 KG / PYP / MYP / DP 的双语馆藏与师生画像示例
+│       ├── storage.py        # JSON 持久化与多维检索仓库
+│       └── cli.py            # 命令行交互工具 (curio)
 └── tests/
-    └── test_curio.py        # 全面覆盖六维标签、护栏防错配、丛书续推与 CLI 的测试套件
+    ├── test_curio.py         # 全面覆盖六维标签、护栏防错配、丛书续推与 CLI 的测试套件
+    └── test_excel.py         # 覆盖 .xlsx 读写保真、索书号解析与批量打标导出的测试套件
 ```
 
 ---
@@ -99,6 +102,12 @@ py -m curio list --tok --grade G11 --view academic
 
 # 录入新书并自动推断六维标签与护栏复核提示
 py -m curio add-book --title "海洋微塑料追踪" --author "林海" --lexile "HL650L" --pages 160 --description "初中生合作研究海洋生态与塑料污染的科学探究故事" --auto-tag
+
+# 批量处理图书 Excel（保留原表格式与内容，在最后一列后新增一列「标签」列）
+py -m curio tag-excel "data/Book Data Sample.xlsx" -o "data/Book Data Sample_tagged.xlsx"
+
+# 自定义标签列名与分组视图格式（flat / grouped / junior）
+py -m curio tag-excel "data/Book Data Sample.xlsx" --tag-column "Curio标签" --tag-format grouped
 ```
 
 ### 4. 运行单元测试

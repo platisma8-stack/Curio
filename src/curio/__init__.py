@@ -14,6 +14,15 @@ from curio.models import (
     SubjectTopicProfile,
     TagSuggestion,
 )
+from curio.excel import (
+    ExcelBookTagEntry,
+    ExcelRow,
+    ExcelSheetData,
+    ExcelTaggingResult,
+    create_xlsx,
+    read_xlsx,
+    tag_excel_books,
+)
 from curio.recommender import BookRecommender
 from curio.storage import LibraryRepository
 from curio.tagging import BookTagger
@@ -42,6 +51,13 @@ __all__ = [
     "BookTagger",
     "BookRecommender",
     "LibraryRepository",
+    "ExcelRow",
+    "ExcelSheetData",
+    "ExcelBookTagEntry",
+    "ExcelTaggingResult",
+    "read_xlsx",
+    "create_xlsx",
+    "tag_excel_books",
     "CONTROLLED_VOCABULARIES",
     "DIMENSION_LABELS",
     "export_taxonomy_json_schema",
