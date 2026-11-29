@@ -28,7 +28,10 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
     "Topic :: Education",
 ]
-dependencies = []
+dependencies = [
+    "pydantic-ai",
+    "pydantic-ai-harness",
+]
 
 [project.optional-dependencies]
 dev = [

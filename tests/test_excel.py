@@ -7,21 +7,23 @@ import io
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 import zipfile
 
 from curio.cli import main as cli_main
+from curio.enrichment import BookMetadataFetcher
 from curio.excel import (
     column_index_to_letter,
     column_letter_to_index,
     create_xlsx,
     detect_book_language,
+    find_reference_excel,
     parse_call_number_cues,
     parse_sublocation_cues,
     read_xlsx,
     tag_excel_books,
 )
-from curio.sample_data import create_sample_books
 
 SAMPLE_EXCEL_PATH = Path(__file__).resolve().parent.parent / "data" / "Book Data Sample.xlsx"
 _MAIN_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -97,11 +99,42 @@ class TestExcelTaggingPipeline(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_path = Path(tmpdir) / "Book Data Sample_tagged.xlsx"
-            result = tag_excel_books(
-                SAMPLE_EXCEL_PATH,
-                out_path,
-                corpus=create_sample_books(),
-            )
+            requested_urls: list[str] = []
+
+            def fake_http(url: str) -> dict[str, object] | None:
+                requested_urls.append(url)
+                if "9780060850524" in url:
+                    return {
+                        "items": [
+                            {
+                                "volumeInfo": {
+                                    "title": "Brave New World",
+                                    "description": "A classic dystopian novel imagining a futuristic society.",
+                                    "pageCount": 288,
+                                }
+                            }
+                        ]
+                    }
+                if "9780152047375" in url:
+                    return {
+                        "items": [
+                            {
+                                "volumeInfo": {
+                                    "title": "The Borrowers",
+                                    "description": "A beloved children's fantasy adventure about miniature people.",
+                                    "pageCount": 192,
+                                }
+                            }
+                        ]
+                    }
+                return None
+
+            with BookMetadataFetcher(cache_db=None, http_get=fake_http) as fetcher:
+                result = tag_excel_books(
+                    SAMPLE_EXCEL_PATH,
+                    out_path,
+                    metadata_fetcher=fetcher,
+                )
 
             self.assertEqual(result.output_path, out_path)
             self.assertTrue(out_path.exists())
@@ -111,6 +144,9 @@ class TestExcelTaggingPipeline(unittest.TestCase):
             self.assertEqual(result.column_letter, "I")
             self.assertEqual(result.total_rows, 10)
             self.assertEqual(result.tagged_rows, 10)
+            self.assertEqual(result.enriched_rows, 2)
+            self.assertTrue(all(e.online_lookup_attempted for e in result.entries))
+            self.assertGreaterEqual(len(requested_urls), 10)
 
             # 读回输出 Excel，校验原 A..H 列逐格一致，且第 I 列为非空标签列
             tagged_sheet = read_xlsx(out_path)
@@ -203,17 +239,19 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 sheet_name="馆藏书单",
             )
 
-            # 测试原地更新 + grouped 格式
-            res = tag_excel_books(
-                xlsx_path,
-                xlsx_path,
-                tag_column="Curio标签",
-                tag_format="grouped",
-                corpus=create_sample_books(),
-            )
+            # 测试原地更新 + grouped 格式（强制线上查询，未命中时回退至表格参考信息）
+            with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
+                res = tag_excel_books(
+                    xlsx_path,
+                    xlsx_path,
+                    tag_column="Curio标签",
+                    tag_format="grouped",
+                    agent_model="router",
+                )
             self.assertEqual(res.sheet_name, "馆藏书单")
             self.assertEqual(res.column_letter, "F")
             self.assertEqual(res.tagged_rows, 2)  # 跳过空行
+            self.assertTrue(all(e.online_lookup_attempted for e in res.entries))
             self.assertTrue(any(e.needs_review for e in res.entries))
 
             sheet = read_xlsx(xlsx_path)
@@ -223,38 +261,46 @@ class TestExcelTaggingPipeline(unittest.TestCase):
             self.assertIn("高年级慎读", sheet.rows[2].cells[6])
 
             # 再次运行同一标签列时，原地覆盖第 6 列而不是重复追加第 7 列
-            res_again = tag_excel_books(
-                xlsx_path,
-                xlsx_path,
-                tag_column="Curio标签",
-                tag_format="junior",
-            )
+            with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
+                res_again = tag_excel_books(
+                    xlsx_path,
+                    xlsx_path,
+                    tag_column="Curio标签",
+                    tag_format="junior",
+                    agent_model="router",
+                )
             self.assertEqual(res_again.column_index, 6)
             sheet_again = read_xlsx(xlsx_path)
             self.assertEqual(sheet_again.max_col, 6)
             self.assertTrue(len(sheet_again.rows[0].cells[6]) > 0)
 
     def test_cli_tag_excel_command_and_error_handling(self) -> None:
+        self.assertEqual(find_reference_excel(SAMPLE_EXCEL_PATH.parent), SAMPLE_EXCEL_PATH)
         with tempfile.TemporaryDirectory() as tmpdir:
             db_path = Path(tmpdir) / "library.json"
             out_path = Path(tmpdir) / "sample_out.xlsx"
 
             buf = io.StringIO()
-            with redirect_stdout(buf):
-                code = cli_main(
-                    [
-                        "--db",
-                        str(db_path),
-                        "tag-excel",
-                        str(SAMPLE_EXCEL_PATH),
-                        "-o",
-                        str(out_path),
-                    ]
-                )
+            with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
+                with redirect_stdout(buf):
+                    code = cli_main(
+                        [
+                            "--db",
+                            str(db_path),
+                            "tag-excel",
+                            str(SAMPLE_EXCEL_PATH),
+                            "-o",
+                            str(out_path),
+                            "--model",
+                            "router",
+                        ]
+                    )
             self.assertEqual(code, 0)
             self.assertTrue(out_path.exists())
+            self.assertFalse(db_path.exists())
             output_text = buf.getvalue()
             self.assertIn("已完成 Excel 图书批量打标", output_text)
+            self.assertIn("线上简介获取：", output_text)
             self.assertIn("列 I（标签）", output_text)
 
             # 不存在的输入文件应返回非零退出码

@@ -7,7 +7,12 @@ import json
 import sys
 from pathlib import Path
 
+from curio.enrichment import (
+    DEFAULT_CACHE_DB_PATH,
+    BookLookupQuery,
+)
 from curio.excel import tag_excel_books
+from curio.harness_enrichment import BookMetadataHarness, load_curio_env
 from curio.models import (
     Book,
     FormatEffortProfile,
@@ -218,6 +223,7 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
         tags=initial_tags,
         year=args.year,
         language=args.language or "中文简体",
+        isbn=args.isbn,
         readability=ReadabilityProfile(
             interest_levels=_parse_csv(args.interest),
             lexile=args.lexile,
@@ -241,6 +247,32 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
     )
     for t in initial_tags:
         tagger.route_tag_to_dimension(book, t)
+
+    try:
+        with BookMetadataHarness(
+            model=args.model,
+            reasoning_effort=args.reasoning_effort,
+            enable_web_research=False if args.no_web_research else None,
+            cache_db=args.cache_db,
+            google_api_key=args.google_api_key,
+        ) as harness:
+            enriched = harness.enrich_book(
+                book,
+                overwrite_description=True,
+                require_online=args.strict_online,
+            )
+    except LookupError as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 1
+
+    if enriched is not None:
+        print(
+            f"已从线上数据库 [{enriched.source}] 获取书籍简介（{len(enriched.description)} 字）"
+            + (f"，页数: {book.format_info.page_count}" if book.format_info.page_count else "")
+            + (f"，年份: {book.year}" if book.year else "")
+        )
+    else:
+        print("未在线上图书数据库查询到可用简介，将继续使用现有参考信息。")
 
     if args.auto_tag:
         suggestions = tagger.auto_tag_book(book, corpus=repo.list_books())
@@ -307,38 +339,67 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
         print(f"错误：未找到书籍 {args.book_id}", file=sys.stderr)
         return 1
 
-    changed = False
-    for book in targets:
-        assert book is not None
-        suggestions = tagger.suggest_tags(
-            book=book,
-            corpus=corpus,
-            max_tags=args.max_tags,
-            min_score=args.min_score,
-            exclude_existing=not args.overwrite,
-        )
-        print(f"[{book.id}] 《{book.title}》 现有标签: {', '.join(book.all_tags()[:6]) or '无'}")
-        if not suggestions:
-            print("  -> 无新增建议标签")
-            continue
-        for s in suggestions:
-            rev = " ⚠️需人工复核" if s.needs_review else ""
-            ctrl = "受控" if s.is_controlled else "开放"
-            print(
-                f"  -> 建议[{ctrl}|{s.dimension}.{s.subdimension}]: {s.tag} "
-                f"(置信度 {s.score:.2f} | 依据: {', '.join(s.matched_keywords)}){rev}"
-            )
+    harness = BookMetadataHarness(
+        model=args.model,
+        reasoning_effort=args.reasoning_effort,
+        enable_web_research=False if args.no_web_research else None,
+        cache_db=args.cache_db,
+        google_api_key=args.google_api_key,
+    )
 
-        if args.apply:
-            tagger.auto_tag_book(
+    changed = False
+    try:
+        for book in targets:
+            assert book is not None
+            try:
+                enriched = harness.enrich_book(
+                    book,
+                    overwrite_description=True,
+                    require_online=args.strict_online,
+                )
+            except LookupError as exc:
+                print(f"错误：{exc}", file=sys.stderr)
+                return 1
+            if enriched is not None:
+                print(
+                    f"[{book.id}] 《{book.title}》 已从 [{enriched.source}] 获取线上简介"
+                    f"（{len(enriched.description)} 字）"
+                )
+
+            suggestions = tagger.suggest_tags(
                 book=book,
                 corpus=corpus,
                 max_tags=args.max_tags,
                 min_score=args.min_score,
-                overwrite=args.overwrite,
+                exclude_existing=not args.overwrite,
             )
-            repo.upsert_book(book)
-            changed = True
+            print(f"[{book.id}] 《{book.title}》 现有标签: {', '.join(book.all_tags()[:6]) or '无'}")
+            if not suggestions:
+                print("  -> 无新增建议标签")
+                if args.apply and enriched is not None:
+                    repo.upsert_book(book)
+                    changed = True
+                continue
+            for s in suggestions:
+                rev = " ⚠️需人工复核" if s.needs_review else ""
+                ctrl = "受控" if s.is_controlled else "开放"
+                print(
+                    f"  -> 建议[{ctrl}|{s.dimension}.{s.subdimension}]: {s.tag} "
+                    f"(置信度 {s.score:.2f} | 依据: {', '.join(s.matched_keywords)}){rev}"
+                )
+
+            if args.apply:
+                tagger.auto_tag_book(
+                    book=book,
+                    corpus=corpus,
+                    max_tags=args.max_tags,
+                    min_score=args.min_score,
+                    overwrite=args.overwrite,
+                )
+                repo.upsert_book(book)
+                changed = True
+    finally:
+        harness.close()
 
     if args.apply and changed:
         repo.save()
@@ -471,8 +532,8 @@ def cmd_demo(repo: LibraryRepository, _args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_tag_excel(repo: LibraryRepository, args: argparse.Namespace) -> int:
-    corpus = None if args.no_corpus else repo.list_books()
+def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> int:
+    write_desc_col: str | bool = args.description_column if args.write_description else False
     try:
         result = tag_excel_books(
             input_path=args.input,
@@ -483,26 +544,109 @@ def cmd_tag_excel(repo: LibraryRepository, args: argparse.Namespace) -> int:
             tag_format=args.tag_format,
             max_tags=args.max_tags,
             min_score=args.min_score,
-            corpus=corpus,
+            corpus=None,
             header_row=args.header_row,
             overwrite_existing_column=not args.always_append,
+            fetch_description=True,
+            agent_model=args.model,
+            reasoning_effort=args.reasoning_effort,
+            enable_web_research=False if args.no_web_research else None,
+            cache_db=args.cache_db,
+            google_api_key=args.google_api_key,
+            write_description_column=write_desc_col,
+            require_online_description=args.strict_online,
+            audit_log_path=args.audit_log,
         )
-    except (FileNotFoundError, ValueError, OSError) as exc:
+    except (FileNotFoundError, LookupError, ValueError, OSError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
 
     print(
-        f"已完成 Excel 图书批量打标：工作表 [{result.sheet_name}]，"
+        f"已完成 Excel 图书批量打标：参考表格 [{result.input_path}]（工作表 {result.sheet_name}），"
         f"共处理 {result.tagged_rows}/{result.total_rows} 条记录，"
         f"标签写入列 {result.column_letter}（{result.tag_column}）。"
     )
+    desc_note = (
+        f"，简介回写列 {result.description_column_letter}（{result.description_column}）"
+        if result.description_column and result.description_column_letter
+        else ""
+    )
+    print(
+        f"线上简介获取：成功命中 {result.enriched_rows}/{result.tagged_rows} 条记录{desc_note}。"
+    )
     print(f"输出文件: {result.output_path}")
+    if result.audit_log_path is not None:
+        print(f"审计日志: {result.audit_log_path}")
     for entry in result.entries:
         review_flag = " ⚠️[建议馆员复核]" if entry.needs_review else ""
+        if entry.description_source:
+            src_flag = f" [简介:{entry.description_source}]"
+        elif entry.diagnostic_summary:
+            src_flag = f" [线上未命中简介: {entry.diagnostic_summary}]"
+        else:
+            src_flag = " [线上未命中简介]"
         print(
             f"  - 第 {entry.row_number} 行 《{entry.title}》 -> "
-            f"{entry.formatted_tags or '（无标签）'}{review_flag}"
+            f"{entry.formatted_tags or '（无标签）'}{src_flag}{review_flag}"
         )
+    return 0
+
+
+def cmd_lookup(_repo: LibraryRepository | None, args: argparse.Namespace) -> int:
+    if not any((args.isbn, args.title)):
+        print("错误：请至少提供 --isbn 或 --title 参数。", file=sys.stderr)
+        return 1
+
+    query = BookLookupQuery.from_raw(
+        title=args.title or "",
+        author=args.author or "",
+        isbn=args.isbn,
+    )
+    print(
+        f"清洗后检索条件：ISBN={query.isbn or '无'} | "
+        f"主书名={query.main_title or '无'} | 作者={query.author or '无'}"
+    )
+    with BookMetadataHarness(
+        model=args.model,
+        reasoning_effort=args.reasoning_effort,
+        enable_web_research=False if args.no_web_research else None,
+        cache_db=args.cache_db,
+        google_api_key=args.google_api_key,
+    ) as harness:
+        trace = harness.lookup_with_trace(
+            title=args.title or "",
+            author=args.author or "",
+            isbn=args.isbn,
+            force_refresh=args.refresh,
+        )
+
+    effort_note = f" (reasoning={trace.reasoning_effort})" if trace.reasoning_effort else ""
+    print(
+        f"Harness 引擎: {trace.model_name}{effort_note} | "
+        f"调用工具: {', '.join(trace.tools_called) or ('命中缓存' if trace.from_cache else '无')}"
+    )
+    if args.audit_log:
+        args.audit_log.parent.mkdir(parents=True, exist_ok=True)
+        args.audit_log.write_text(
+            json.dumps(trace.to_audit_dict(), ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"审计日志: {args.audit_log}")
+    meta = trace.metadata
+    if meta is None:
+        diag = trace.failure_summary()
+        suffix = f"（诊断: {diag}）" if diag else ""
+        print(f"未在线上公共图书数据库查询到可用简介{suffix}。")
+        return 0
+
+    print(f"命中数据源: {meta.source}")
+    if meta.matched_title:
+        print(f"匹配书名: {meta.matched_title}")
+    if meta.published_year:
+        print(f"出版年份: {meta.published_year}")
+    if meta.page_count:
+        print(f"页数: {meta.page_count}")
+    print(f"书籍简介: {meta.description}")
     return 0
 
 
@@ -572,6 +716,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--id", help="自定义图书 ID（默认自动递增）")
     p_add.add_argument("--title", required=True, help="书名")
     p_add.add_argument("--author", required=True, help="作者")
+    p_add.add_argument("--isbn", help="ISBN 书号（支持带连字符的 ISBN-10/13）")
     p_add.add_argument("--description", default="", help="图书简介")
     p_add.add_argument("--year", type=int, help="出版年份")
     p_add.add_argument("--language", default="中文简体", help="语种版本（默认: 中文简体）")
@@ -589,6 +734,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--micro-topics", help="细粒度开放探究母题，逗号分隔")
     p_add.add_argument("--tags", help="附加标签，逗号分隔（支持中英同义词自动归入对应维度）")
     p_add.add_argument("--auto-tag", action="store_true", help="自动推断六维标签与护栏提醒")
+    p_add.add_argument(
+        "--fetch-description",
+        "--enrich",
+        dest="fetch_description",
+        action="store_true",
+        default=True,
+        help="默认已强制开启：通过线上图书数据库获取简介、页数与年份后再打标",
+    )
+    p_add.add_argument(
+        "--strict-online",
+        action="store_true",
+        help="若线上图书数据库未查询到有效简介则报错中止",
+    )
+    p_add.add_argument(
+        "--cache-db",
+        type=Path,
+        default=DEFAULT_CACHE_DB_PATH,
+        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
+    )
+    p_add.add_argument(
+        "--model",
+        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
+    )
+    p_add.add_argument(
+        "--reasoning-effort",
+        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
+    )
+    p_add.add_argument(
+        "--no-web-research",
+        action="store_true",
+        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
+    )
+    p_add.add_argument(
+        "--google-api-key",
+        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
+    )
     p_add.set_defaults(func=cmd_add_book)
 
     p_tag = sub.add_parser("tag", help="手动编辑与校验图书标签")
@@ -608,6 +790,43 @@ def build_parser() -> argparse.ArgumentParser:
     p_auto.add_argument("--min-score", type=float, default=0.3, help="最低置信度阈值")
     p_auto.add_argument("--overwrite", action="store_true", help="覆盖原有标签而非增量追加")
     p_auto.add_argument("--apply", action="store_true", help="将建议写入书库文件")
+    p_auto.add_argument(
+        "--fetch-description",
+        "--enrich",
+        dest="fetch_description",
+        action="store_true",
+        default=True,
+        help="默认已强制开启：访问线上图书数据库获取简介后再打标",
+    )
+    p_auto.add_argument(
+        "--strict-online",
+        action="store_true",
+        help="若线上图书数据库未查询到有效简介则报错中止",
+    )
+    p_auto.add_argument(
+        "--cache-db",
+        type=Path,
+        default=DEFAULT_CACHE_DB_PATH,
+        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
+    )
+    p_auto.add_argument(
+        "--model",
+        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
+    )
+    p_auto.add_argument(
+        "--reasoning-effort",
+        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
+    )
+    p_auto.add_argument(
+        "--no-web-research",
+        action="store_true",
+        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
+    )
+    p_auto.add_argument(
+        "--google-api-key",
+        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
+    )
     p_auto.set_defaults(func=cmd_auto_tag)
 
     p_rate = sub.add_parser("rate", help="记录读者对图书的评分（1.0~5.0）")
@@ -630,9 +849,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_excel = sub.add_parser(
         "tag-excel",
         aliases=["excel"],
-        help="读取书籍信息 Excel（.xlsx），自动打标并在原表后追加标签列输出新 Excel",
+        help="以 data/ 中的书籍 Excel（.xlsx）作为参考信息，强制访问线上数据库获取简介并打标输出新 Excel",
     )
-    p_excel.add_argument("input", type=Path, help="输入的书籍信息 Excel（.xlsx）文件路径")
+    p_excel.add_argument(
+        "input",
+        nargs="?",
+        type=Path,
+        default=None,
+        help="参考书籍信息 Excel（.xlsx）文件路径（省略时自动读取 data/ 目录下的原始参考 Excel）",
+    )
     p_excel.add_argument(
         "-o",
         "--output",
@@ -654,22 +879,121 @@ def build_parser() -> argparse.ArgumentParser:
     p_excel.add_argument(
         "--no-corpus",
         action="store_true",
-        help="仅使用规则与索书号/馆藏地元数据打标，不启用书库 kNN 近邻迁移",
+        default=True,
+        help="默认已仅使用 Excel 表格本身与线上简介，不依赖本地书库 JSON",
     )
     p_excel.add_argument(
         "--always-append",
         action="store_true",
         help="即使原表已存在同名标签列，也强制在最右侧追加新列",
     )
+    p_excel.add_argument(
+        "--fetch-description",
+        "--enrich",
+        dest="fetch_description",
+        action="store_true",
+        default=True,
+        help="默认已强制开启：访问线上图书数据库（Google Books / Open Library / Wikipedia）提取简介后再打标",
+    )
+    p_excel.add_argument(
+        "--strict-online",
+        action="store_true",
+        help="严格模式：若任意书目未能在线上图书数据库查询到有效简介则报错中止",
+    )
+    p_excel.add_argument(
+        "--write-description",
+        action="store_true",
+        help="同时将获取到的书籍简介回写为一列到输出 Excel 中",
+    )
+    p_excel.add_argument(
+        "--description-column",
+        default="内容简介",
+        help="配合 --write-description 使用的简介列表头名称（默认: 内容简介）",
+    )
+    p_excel.add_argument(
+        "--cache-db",
+        type=Path,
+        default=DEFAULT_CACHE_DB_PATH,
+        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
+    )
+    p_excel.add_argument(
+        "--audit-log",
+        type=Path,
+        help="可选：输出结构化 JSON 审计日志路径（记录每本书的线上工具调用、HTTP 状态码、错误与耗时）",
+    )
+    p_excel.add_argument(
+        "--model",
+        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
+    )
+    p_excel.add_argument(
+        "--reasoning-effort",
+        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
+    )
+    p_excel.add_argument(
+        "--no-web-research",
+        action="store_true",
+        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
+    )
+    p_excel.add_argument(
+        "--google-api-key",
+        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
+    )
     p_excel.set_defaults(func=cmd_tag_excel)
+
+    p_lookup = sub.add_parser(
+        "lookup",
+        help="根据 ISBN、书名与作者在线查询并提取书籍简介与基础元数据",
+    )
+    p_lookup.add_argument("--isbn", help="图书 ISBN（支持带连字符或编目备注）")
+    p_lookup.add_argument("--title", default="", help="书名（支持 MARC 编目题名）")
+    p_lookup.add_argument("--author", default="", help="作者（支持中英文编目著者格式）")
+    p_lookup.add_argument(
+        "--refresh",
+        action="store_true",
+        help="忽略本地缓存，强制重新向线上数据库发起查询",
+    )
+    p_lookup.add_argument(
+        "--cache-db",
+        type=Path,
+        default=DEFAULT_CACHE_DB_PATH,
+        help="可选：指定本地 SQLite 缓存文件路径（默认不生成缓存文件，每次强制访问线上数据库）",
+    )
+    p_lookup.add_argument(
+        "--audit-log",
+        type=Path,
+        help="可选：输出本次查询的结构化 JSON 审计日志路径",
+    )
+    p_lookup.add_argument(
+        "--model",
+        help="Pydantic AI Harness 模型（如 openai:gpt-6.1-terra / gpt-6.1-terra high / router / auto）",
+    )
+    p_lookup.add_argument(
+        "--reasoning-effort",
+        choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+        help="外部大模型推理强度（如 high；也可通过 CURIO_REASONING_EFFORT 配置）",
+    )
+    p_lookup.add_argument(
+        "--no-web-research",
+        action="store_true",
+        help="禁用外部模型原生 WebSearch/WebFetch（第三方兼容网关默认已自动禁用）",
+    )
+    p_lookup.add_argument(
+        "--google-api-key",
+        help="可选 Google Books API Key（也可通过环境变量 CURIO_GOOGLE_BOOKS_API_KEY 配置）",
+    )
+    p_lookup.set_defaults(func=cmd_lookup)
 
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_curio_env()
     parser = build_parser()
     args = parser.parse_args(argv)
-    repo = LibraryRepository.load_or_create_sample(args.db)
+    if args.command in ("tag-excel", "excel", "lookup"):
+        return args.func(None, args)
+    repo = LibraryRepository.load_or_create_sample(args.db, persist=False)
     return args.func(repo, args)
 
 
