@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -214,6 +215,7 @@ class ExcelBookTagEntry:
     author: str
     tags: tuple[str, ...]
     formatted_tags: str
+    reading_grades: tuple[str, ...] = ()
     needs_review: bool = False
     description: str = ""
     description_source: str | None = None
@@ -221,6 +223,10 @@ class ExcelBookTagEntry:
     diagnostic_summary: str = ""
     audit_record: dict[str, Any] | None = None
     ib_tags: tuple[str, ...] = ()
+
+    @property
+    def formatted_reading_grades(self) -> str:
+        return ",".join(self.reading_grades)
 
 
 @dataclass(frozen=True)
@@ -239,6 +245,8 @@ class ExcelTaggingResult:
     enriched_rows: int = 0
     description_column: str | None = None
     description_column_letter: str | None = None
+    grade_column: str = "适合阅读年级"
+    grade_column_letter: str | None = None
     ib_column: str | None = None
     ib_column_letter: str | None = None
     audit_log_path: Path | None = None
@@ -787,33 +795,6 @@ def write_xlsx_with_added_columns(
     return sheet_name, written_columns
 
 
-def write_xlsx_with_added_column(
-    input_path: str | Path,
-    output_path: str | Path,
-    column_header: str,
-    row_values: dict[int, str],
-    *,
-    sheet: str | int | None = None,
-    header_row: int = 1,
-    overwrite_existing_column: bool = True,
-    column_width: float = 48.0,
-) -> tuple[str, int, str]:
-    """在原 `.xlsx` 工作表末尾新增（或更新同名）一列并写出到 `output_path`。
-
-    返回 `(sheet_name, target_col_index, target_col_letter)`。
-    """
-    sheet_name, written = write_xlsx_with_added_columns(
-        input_path=input_path,
-        output_path=output_path,
-        columns=[(column_header, row_values, column_width)],
-        sheet=sheet,
-        header_row=header_row,
-        overwrite_existing_column=overwrite_existing_column,
-    )
-    target_col, target_letter = written[0]
-    return sheet_name, target_col, target_letter
-
-
 def create_xlsx(
     path: str | Path,
     headers: Sequence[str],
@@ -1337,11 +1318,13 @@ def _tag_single_row(
         else detect_book_language(title, author, sublocation)
     )
 
-    explicit_levels: list[str] = []
-    for item in _split_multi_values(raw_interest):
-        lvl = normalize_interest_level(item)
-        if lvl and lvl not in explicit_levels:
-            explicit_levels.append(lvl)
+    explicit_levels = list(
+        dict.fromkeys(
+            lvl
+            for item in _split_multi_values(raw_interest)
+            if (lvl := normalize_interest_level(item))
+        )
+    )
 
     call_cues = parse_call_number_cues(call_number)
     subloc_levels = parse_sublocation_cues(sublocation)
@@ -1394,6 +1377,7 @@ def _tag_single_row(
         if s.subdimension == "micro_topics"
     }
     needs_review = any(s.needs_review for s in suggestions)
+    reading_grades = tuple(book.readability.reading_grades)
     ib_tags = tuple(format_bilingual_tag(t) for t in book.ib_mapping_tags()) if include_ib_mapping else ()
 
     audit_record: dict[str, Any] | None = None
@@ -1404,6 +1388,7 @@ def _tag_single_row(
             "author": book.author,
             "isbn": isbn,
             "tags": [],
+            "reading_grades": list(reading_grades),
             "needs_review": needs_review,
             **trace.to_audit_dict(),
         }
@@ -1414,6 +1399,7 @@ def _tag_single_row(
         author=book.author,
         tags=(),
         formatted_tags="",
+        reading_grades=reading_grades,
         needs_review=needs_review,
         description=description,
         description_source=description_source,
@@ -1479,6 +1465,7 @@ def _finalize_batch_entries(
                 author=stub.author,
                 tags=capped_tags,
                 formatted_tags=formatted,
+                reading_grades=stub.reading_grades,
                 needs_review=stub.needs_review,
                 description=stub.description,
                 description_source=stub.description_source,
@@ -1497,6 +1484,7 @@ def tag_excel_books(
     *,
     sheet: str | int | None = None,
     tag_column: str = "标签",
+    grade_column: str = "适合阅读年级",
     separator: str = ", ",
     tag_format: str = "flat",
     max_tags: int = 5,
@@ -1523,10 +1511,11 @@ def tag_excel_books(
         raise ValueError("程序已设置为强制通过线上数据库访问书籍简介，不允许关闭 fetch_description。")
 
     src = find_reference_excel(DEFAULT_DATA_DIR) if input_path is None else Path(input_path)
-    if output_path is None:
-        dst = src.with_name(f"{src.stem}_tagged{src.suffix or '.xlsx'}")
-    else:
-        dst = Path(output_path)
+    dst = (
+        src.with_name(f"{src.stem}_tagged{src.suffix or '.xlsx'}")
+        if output_path is None
+        else Path(output_path)
+    )
 
     if tag_format not in ("flat", "grouped", "junior"):
         raise ValueError(f"不支持的 tag_format: {tag_format!r}（可选: flat / grouped / junior）")
@@ -1582,25 +1571,25 @@ def tag_excel_books(
         tag_format=tag_format,
         separator=separator,
     )
-    row_values = {e.row_number: e.formatted_tags for e in entries}
-    desc_values = {e.row_number: e.description for e in entries if e.description}
-    ib_values = {e.row_number: separator.join(e.ib_tags) for e in entries}
-
-    desc_col_header: str | None = None
-    if isinstance(write_description_column, str):
-        desc_col_header = write_description_column.strip() or None
-    elif write_description_column:
-        desc_col_header = "内容简介"
-
-    columns_to_write: list[tuple[str, dict[int, str], float]] = []
-    if desc_col_header:
-        columns_to_write.append((desc_col_header, desc_values, 60.0))
-    tag_col_pos = len(columns_to_write)
-    columns_to_write.append((tag_column, row_values, 48.0))
-    ib_col_pos: int | None = None
-    if include_ib_mapping:
-        ib_col_pos = len(columns_to_write)
-        columns_to_write.append((ib_column, ib_values, 40.0))
+    desc_col_header = (
+        write_description_column.strip() or None
+        if isinstance(write_description_column, str)
+        else ("内容简介" if write_description_column else None)
+    )
+    columns_to_write: list[tuple[str, dict[int, str], float]] = [
+        *(
+            [(desc_col_header, {e.row_number: e.description for e in entries if e.description}, 60.0)]
+            if desc_col_header
+            else []
+        ),
+        (tag_column, {e.row_number: e.formatted_tags for e in entries}, 48.0),
+        (grade_column, {e.row_number: e.formatted_reading_grades for e in entries}, 18.0),
+        *(
+            [(ib_column, {e.row_number: separator.join(e.ib_tags) for e in entries}, 40.0)]
+            if include_ib_mapping
+            else []
+        ),
+    ]
 
     written_sheet, written_cols = write_xlsx_with_added_columns(
         input_path=src,
@@ -1610,10 +1599,14 @@ def tag_excel_books(
         header_row=header_row,
         overwrite_existing_column=overwrite_existing_column,
     )
-
-    desc_col_letter = written_cols[0][1] if desc_col_header else None
-    col_idx, col_letter = written_cols[tag_col_pos]
-    ib_col_letter = written_cols[ib_col_pos][1] if ib_col_pos is not None else None
+    written_map = {
+        header: col
+        for (header, _, _), col in zip(columns_to_write, written_cols, strict=True)
+    }
+    col_idx, col_letter = written_map[tag_column]
+    desc_col_letter = written_map[desc_col_header][1] if desc_col_header else None
+    grade_col_letter = written_map[grade_column][1]
+    ib_col_letter = written_map[ib_column][1] if include_ib_mapping else None
 
     enriched_rows = sum(1 for e in entries if e.description_source is not None)
 
@@ -1621,10 +1614,7 @@ def tag_excel_books(
     if audit_log_path is not None:
         written_audit_path = Path(audit_log_path)
         written_audit_path.parent.mkdir(parents=True, exist_ok=True)
-        source_counts: dict[str, int] = {}
-        for e in entries:
-            key = e.description_source or "missed"
-            source_counts[key] = source_counts.get(key, 0) + 1
+        source_counts = dict(Counter(e.description_source or "missed" for e in entries))
         audit_payload = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "input_path": str(src),
@@ -1649,6 +1639,7 @@ def tag_excel_books(
                     "source": e.description_source,
                     "description_length": len(e.description),
                     "tags": list(e.tags),
+                    "reading_grades": list(e.reading_grades),
                     "failure_summary": e.diagnostic_summary or None,
                 }
                 for e in entries
@@ -1672,6 +1663,8 @@ def tag_excel_books(
         enriched_rows=enriched_rows,
         description_column=desc_col_header,
         description_column_letter=desc_col_letter,
+        grade_column=grade_column,
+        grade_column_letter=grade_col_letter,
         ib_column=ib_column if include_ib_mapping else None,
         ib_column_letter=ib_col_letter,
         audit_log_path=written_audit_path,

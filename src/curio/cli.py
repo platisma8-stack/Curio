@@ -552,6 +552,7 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
             output_path=args.output,
             sheet=args.sheet,
             tag_column=args.tag_column,
+            grade_column=args.grade_column,
             separator=args.separator,
             tag_format=args.tag_format,
             max_tags=args.max_tags,
@@ -578,7 +579,8 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
     print(
         f"已完成 Excel 图书批量打标：参考表格 [{result.input_path}]（工作表 {result.sheet_name}），"
         f"共处理 {result.tagged_rows}/{result.total_rows} 条记录，"
-        f"标签写入列 {result.column_letter}（{result.tag_column}）。"
+        f"标签写入列 {result.column_letter}（{result.tag_column}），"
+        f"适合阅读年级写入列 {result.grade_column_letter}（{result.grade_column}）。"
     )
     desc_note = (
         f"，简介回写列 {result.description_column_letter}（{result.description_column}）"
@@ -599,9 +601,14 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
             src_flag = f" [线上未命中简介: {entry.diagnostic_summary}]"
         else:
             src_flag = " [线上未命中简介]"
+        grade_flag = (
+            f" [适读:{entry.formatted_reading_grades}]"
+            if entry.formatted_reading_grades
+            else ""
+        )
         print(
             f"  - 第 {entry.row_number} 行 《{entry.title}》 -> "
-            f"{entry.formatted_tags or '（无标签）'}{src_flag}{review_flag}"
+            f"{entry.formatted_tags or '（无标签）'}{grade_flag}{src_flag}{review_flag}"
         )
     return 0
 
@@ -862,6 +869,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_excel.add_argument("--sheet", help="指定工作表名称或 1-based 序号（默认读取首个工作表）")
     p_excel.add_argument("--header-row", type=int, default=1, help="表头所在行号（默认: 1）")
     p_excel.add_argument("--tag-column", default="标签", help="新增标签列的表头名称（默认: 标签）")
+    p_excel.add_argument("--grade-column", default="适合阅读年级", help="新增适合阅读年级列的表头名称（默认: 适合阅读年级）")
     p_excel.add_argument(
         "--tag-format",
         choices=("flat", "grouped", "junior"),
