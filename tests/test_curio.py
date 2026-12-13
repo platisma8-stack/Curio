@@ -34,6 +34,7 @@ from curio.tagging import BookTagOutput, BookTagger
 from curio.taxonomy import (
     export_taxonomy_json_schema,
     format_academic_summary,
+    format_bilingual_tag,
     format_junior_badges,
     parse_lexile,
 )
@@ -75,12 +76,16 @@ class TestTaxonomyAndModels(unittest.TestCase):
     def test_role_views_and_json_schema_export(self) -> None:
         books = {b.id: b for b in create_sample_books()}
         junior_badges = format_junior_badges(books["b06"])
-        self.assertTrue(any("爆笑" in b or "漫画" in b for b in junior_badges))
+        self.assertTrue(any("爆笑" in b and "Laugh Out Loud" in b for b in junior_badges))
 
         academic_text = format_academic_summary(books["b15"])
-        self.assertIn("高年级慎读", academic_text)
-        self.assertIn("TOK:", academic_text)
+        self.assertIn("高年级慎读(Mature)", academic_text)
+        self.assertIn("TOK:自然科学(Natural Sciences)", academic_text)
         self.assertIn("地球往事#1·强连贯", academic_text)
+
+        self.assertEqual(format_bilingual_tag("哲学思辨"), "哲学思辨(Philosophy)")
+        self.assertEqual(format_bilingual_tag("大声朗读(Read-Aloud)"), "大声朗读(Read-Aloud)")
+        self.assertEqual(format_bilingual_tag("G6-G8"), "G6-G8")
 
         schema = export_taxonomy_json_schema()
         self.assertEqual(schema["title"], "CurioIBK12BookTagSchema")
@@ -116,8 +121,9 @@ class TestBookTagger(unittest.TestCase):
         self.assertEqual(book.format_info.book_format, "图像小说/漫画")
         self.assertIn("海洋塑料微粒", book.subjects.micro_topics)
 
-        # 按英文别名移除同样能清理对应结构化维度
-        self.tagger.remove_tags(book, ["science fiction", "who we are"])
+        # 按英文别名或完整双语标签移除同样能清理对应结构化维度
+        self.assertEqual(self.tagger.normalize_tag("哲学思辨(Philosophy)"), "哲学思辨")
+        self.tagger.remove_tags(book, ["science fiction", "我们是谁(Who We Are)"])
         self.assertNotIn("硬核科幻", book.subjects.genres)
         self.assertNotIn("我们是谁", book.ib.pyp_themes)
 
@@ -182,7 +188,18 @@ class TestBookTagger(unittest.TestCase):
                                 {"tag": "奇幻魔法", "confidence": 0.10, "evidence": "微弱线索"},
                             ],
                             "micro_topics": [
-                                {"tag": "极权监控", "confidence": 0.88, "evidence": "描写极权监控与社会压迫"},
+                                {
+                                    "zh": "极权监控",
+                                    "en": "Totalitarian Surveillance",
+                                    "confidence": 0.88,
+                                    "evidence": "描写极权监控与社会压迫",
+                                },
+                                {
+                                    "zh": "人工智能",
+                                    "en": "AI",
+                                    "confidence": 0.75,
+                                    "evidence": "监控算法与系统控制",
+                                },
                             ],
                         },
                     )
@@ -198,12 +215,14 @@ class TestBookTagger(unittest.TestCase):
             description="一部描写极权监控与社会压迫、引发对权力与人性深刻反思的未来社会小说。",
             readability=ReadabilityProfile(lexile="HL640L"),
         )
-        suggestions = tagger.auto_tag_book(book, max_tags=8, min_score=0.25)
+        suggestions = tagger.auto_tag_book(book, max_tags=10, min_score=0.25)
         by_tag = {s.tag: s for s in suggestions}
 
         self.assertIn("反乌托邦", by_tag)
         self.assertEqual(by_tag["反乌托邦"].matched_keywords, ("极权监控下的未来社会",))
-        self.assertIn("极权监控", book.subjects.micro_topics)
+        self.assertIn("极权监控(Totalitarian Surveillance)", book.subjects.micro_topics)
+        self.assertIn("人工智能", book.subjects.micro_topics)
+        self.assertEqual(format_bilingual_tag("人工智能"), "人工智能(Artificial Intelligence)")
         self.assertIn("公平与发展", book.ib.myp_global_contexts)
         self.assertIn("深沉思辨", book.experience.moods)
         self.assertIn("Hi-Lo(高兴趣低难度)", by_tag)

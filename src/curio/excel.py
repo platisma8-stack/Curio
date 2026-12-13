@@ -33,7 +33,11 @@ from curio.models import (
     SubjectTopicProfile,
 )
 from curio.tagging import BookTagger
-from curio.taxonomy import format_junior_badges, normalize_interest_level
+from curio.taxonomy import (
+    format_bilingual_tag,
+    format_junior_badges,
+    normalize_interest_level,
+)
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -1243,34 +1247,41 @@ def _format_tags_for_cell(
     if tag_format == "junior":
         return separator.join(format_junior_badges(book))
     if tag_format == "grouped":
-        groups: list[str] = []
-        if book.readability.interest_levels:
-            groups.append(f"适读:{'/'.join(book.readability.interest_levels)}")
-        if book.readability.content_advisory != "全龄安全":
-            groups.append(f"护栏:{book.readability.content_advisory}")
-        subj = [
-            *([book.subjects.fiction_type] if book.subjects.fiction_type else []),
-            *book.subjects.genres,
-            *book.subjects.micro_topics,
+        sections = (
+            ("适读", book.readability.interest_levels),
+            (
+                "护栏",
+                [book.readability.content_advisory]
+                if book.readability.content_advisory != "全龄安全"
+                else [],
+            ),
+            (
+                "题材",
+                [
+                    *([book.subjects.fiction_type] if book.subjects.fiction_type else []),
+                    *book.subjects.genres,
+                    *book.subjects.micro_topics,
+                ],
+            ),
+            (
+                "IB",
+                [
+                    *book.ib.pyp_themes,
+                    *book.ib.myp_global_contexts,
+                    *book.ib.dp_subjects,
+                    *book.ib.tok_connections,
+                    *book.ib.learner_profile,
+                    *book.ib.cultural_perspectives,
+                ],
+            ),
+            ("体验", [*book.experience.moods, *book.experience.pacing_styles]),
+            ("场景", [*book.operations.scenarios, *book.operations.awards]),
+        )
+        groups = [
+            f"{label}:{'/'.join(map(format_bilingual_tag, dict.fromkeys(items)))}"
+            for label, items in sections
+            if items
         ]
-        if subj:
-            groups.append(f"题材:{'/'.join(dict.fromkeys(subj))}")
-        ib_items = [
-            *book.ib.pyp_themes,
-            *book.ib.myp_global_contexts,
-            *book.ib.dp_subjects,
-            *book.ib.tok_connections,
-            *book.ib.learner_profile,
-            *book.ib.cultural_perspectives,
-        ]
-        if ib_items:
-            groups.append(f"IB:{'/'.join(dict.fromkeys(ib_items))}")
-        exp_items = [*book.experience.moods, *book.experience.pacing_styles]
-        if exp_items:
-            groups.append(f"体验:{'/'.join(dict.fromkeys(exp_items))}")
-        op_items = [*book.operations.scenarios, *book.operations.awards]
-        if op_items:
-            groups.append(f"场景:{'/'.join(dict.fromkeys(op_items))}")
         return " | ".join(groups) if groups else separator.join(tags)
     return separator.join(tags)
 
@@ -1403,29 +1414,23 @@ def _tag_single_row(
 
     needs_review = any(s.needs_review for s in suggestions)
 
-    # 汇总用于输出到 Excel 标签列的精简高信息量标签
-    ordered_tags: list[str] = []
-
-    def _append_tag(tag: str) -> None:
-        cleaned = tag.strip()
-        if not cleaned:
-            return
-        if all(existing.lower() != cleaned.lower() for existing in ordered_tags):
-            ordered_tags.append(cleaned)
-
-    for t in book.all_tags(include_metadata_badges=False):
-        _append_tag(t)
-    if inferred_format:
-        _append_tag(inferred_format)
-    if book.subjects.fiction_type:
-        _append_tag(book.subjects.fiction_type)
-    for lvl in book.readability.interest_levels:
-        _append_tag(lvl)
-    if book.readability.content_advisory != "全龄安全":
-        _append_tag(book.readability.content_advisory)
-
-    # 控制单单元格标签数上限，避免超长堆砌
-    capped_tags = ordered_tags[:max(max_tags, 1)]
+    # 汇总用于输出到 Excel 标签列的精简双语标签
+    ordered_tags = tagger.normalize_tags(
+        [
+            *book.all_tags(include_metadata_badges=False),
+            *([inferred_format] if inferred_format else []),
+            *([book.subjects.fiction_type] if book.subjects.fiction_type else []),
+            *book.readability.interest_levels,
+            *(
+                [book.readability.content_advisory]
+                if book.readability.content_advisory != "全龄安全"
+                else []
+            ),
+        ]
+    )
+    capped_tags = [
+        format_bilingual_tag(t) for t in ordered_tags[: max(max_tags, 1)]
+    ]
     formatted = _format_tags_for_cell(
         book,
         capped_tags,

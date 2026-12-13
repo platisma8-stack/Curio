@@ -31,6 +31,7 @@ from curio.taxonomy import (
     DIMENSION_LABELS,
     export_taxonomy_json_schema,
     format_academic_summary,
+    format_bilingual_tag,
     format_junior_badges,
 )
 
@@ -104,17 +105,19 @@ def _format_book_line(book: Book, view: str = "standard") -> str:
         return f"[{book.id}] 《{book.title}》 - {book.author}{year_part}\n     趣味看点: {badges}"
     if view == "academic":
         summary = format_academic_summary(book)
-        topics = ", ".join(book.subjects.micro_topics) or ", ".join(book.subjects.genres)
+        topics = ", ".join(
+            map(format_bilingual_tag, book.subjects.micro_topics or book.subjects.genres)
+        )
         return (
             f"[{book.id}] 《{book.title}》 - {book.author}{year_part}\n"
             f"     {summary}\n"
             f"     题材与探究母题: {topics or '未标注'}"
         )
     levels = "/".join(book.readability.interest_levels) or "全学段"
-    tags_str = ", ".join(book.all_tags()[:6]) or "未打标"
+    tags_str = ", ".join(map(format_bilingual_tag, book.all_tags()[:6])) or "未打标"
     return (
         f"[{book.id}] 《{book.title}》 - {book.author}{year_part} "
-        f"[{levels} | {book.readability.content_advisory}] | 标签: {tags_str}"
+        f"[{levels} | {format_bilingual_tag(book.readability.content_advisory)}] | 标签: {tags_str}"
     )
 
 
@@ -133,13 +136,15 @@ def _print_recommendations(recs: list[Recommendation], view: str = "standard") -
         elif view == "academic":
             print(f"   课程与分级: {format_academic_summary(book)}")
             if book.subjects.micro_topics:
-                print(f"   探究微主题: {', '.join(book.subjects.micro_topics)}")
+                print(
+                    f"   探究微主题: {', '.join(map(format_bilingual_tag, book.subjects.micro_topics))}"
+                )
         else:
             levels = "/".join(book.readability.interest_levels) or "全学段"
             lex_part = f" · {book.readability.lexile}" if book.readability.lexile else ""
-            tags_str = ", ".join(book.all_tags()[:6]) or "无标签"
+            tags_str = ", ".join(map(format_bilingual_tag, book.all_tags()[:6])) or "无标签"
             print(
-                f"   适读: {levels}{lex_part} ({book.readability.content_advisory}) | 标签: {tags_str}"
+                f"   适读: {levels}{lex_part} ({format_bilingual_tag(book.readability.content_advisory)}) | 标签: {tags_str}"
             )
         if rec.reasons:
             print(f"   理由: {'；'.join(rec.reasons)}")
@@ -169,7 +174,7 @@ def cmd_tags(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 print("  （暂无数据）")
                 continue
             for tag, count in entries[:12]:
-                print(f"  - {tag}: {count} 本")
+                print(f"  - {format_bilingual_tag(tag)}: {count} 本")
         return 0
 
     stats = BookTagger.tag_statistics(books)
@@ -178,7 +183,7 @@ def cmd_tags(repo: LibraryRepository, args: argparse.Namespace) -> int:
         return 0
     print("全馆综合标签统计（按书籍数量降序）：")
     for tag, count in stats:
-        print(f"  - {tag}: {count} 本")
+        print(f"  - {format_bilingual_tag(tag)}: {count} 本")
     return 0
 
 
@@ -284,14 +289,15 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
             for s in suggestions:
                 rev = " [建议馆员复核]" if s.needs_review else ""
                 print(
-                    f"  + [{s.dimension}.{s.subdimension}] {s.tag} "
+                    f"  + [{s.dimension}.{s.subdimension}] {format_bilingual_tag(s.tag)} "
                     f"(置信度 {s.score:.2f}, 依据: {', '.join(s.matched_keywords)}){rev}"
                 )
 
     repo.upsert_book(book)
     repo.save()
     print(
-        f"已保存图书 [{book.id}] 《{book.title}》，当前标签: {', '.join(book.all_tags()) or '无'}"
+        f"已保存图书 [{book.id}] 《{book.title}》，当前标签: "
+        f"{', '.join(map(format_bilingual_tag, book.all_tags())) or '无'}"
     )
     return 0
 
@@ -329,7 +335,10 @@ def cmd_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
 
     repo.upsert_book(book)
     repo.save()
-    print(f"[{book.id}] 《{book.title}》 当前标签: {', '.join(book.all_tags()) or '无'}")
+    print(
+        f"[{book.id}] 《{book.title}》 当前标签: "
+        f"{', '.join(map(format_bilingual_tag, book.all_tags())) or '无'}"
+    )
     return 0
 
 
@@ -379,7 +388,10 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 min_score=args.min_score,
                 exclude_existing=not args.overwrite,
             )
-            print(f"[{book.id}] 《{book.title}》 现有标签: {', '.join(book.all_tags()[:6]) or '无'}")
+            print(
+                f"[{book.id}] 《{book.title}》 现有标签: "
+                f"{', '.join(map(format_bilingual_tag, book.all_tags()[:6])) or '无'}"
+            )
             if not suggestions:
                 print("  -> 无新增建议标签")
                 if args.apply and enriched is not None:
@@ -390,7 +402,7 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 rev = " ⚠️需人工复核" if s.needs_review else ""
                 ctrl = "受控" if s.is_controlled else "开放"
                 print(
-                    f"  -> 建议[{ctrl}|{s.dimension}.{s.subdimension}]: {s.tag} "
+                    f"  -> 建议[{ctrl}|{s.dimension}.{s.subdimension}]: {format_bilingual_tag(s.tag)} "
                     f"(置信度 {s.score:.2f} | 依据: {', '.join(s.matched_keywords)}){rev}"
                 )
 
@@ -490,7 +502,7 @@ def cmd_demo(repo: LibraryRepository, _args: argparse.Namespace) -> int:
     for s in suggestions:
         rev = " ⚠️[馆员复核]" if s.needs_review else ""
         print(
-            f"  + [{s.dimension}.{s.subdimension}] {s.tag} "
+            f"  + [{s.dimension}.{s.subdimension}] {format_bilingual_tag(s.tag)} "
             f"(置信度 {s.score:.2f} | 依据: {', '.join(s.matched_keywords)}){rev}"
         )
 

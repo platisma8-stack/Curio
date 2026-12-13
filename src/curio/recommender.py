@@ -15,6 +15,7 @@ from curio.models import (
 from curio.tagging import BookTagger
 from curio.taxonomy import (
     CONTENT_ADVISORY_SEVERITY,
+    format_bilingual_tag,
     grade_to_band_index,
     max_allowed_advisory_severity,
     parse_lexile,
@@ -472,7 +473,9 @@ class BookRecommender:
                 )
             )
             if shared_tags:
-                reasons.append(f"共同多维标签：{'、'.join(shared_tags[:4])}")
+                reasons.append(
+                    f"共同多维标签：{'、'.join(map(format_bilingual_tag, shared_tags[:4]))}"
+                )
             if (
                 candidate.author.strip()
                 and candidate.author.strip().lower() == target_book.author.strip().lower()
@@ -581,7 +584,9 @@ class BookRecommender:
             if seq_reason:
                 reasons.append(seq_reason)
             if matched:
-                reasons.append(f"命中标签：{'、'.join(matched)}")
+                reasons.append(
+                    f"命中标签：{'、'.join(map(format_bilingual_tag, matched))}"
+                )
             elif filters:
                 reasons.append("符合 IB 课程/分级筛选条件")
             else:
@@ -844,7 +849,9 @@ class BookRecommender:
         ]
         if matched_tags:
             matched_tags.sort(key=lambda t: -preferred_tags[t])
-            reasons.append(f"匹配你偏好的多维标签：{'、'.join(matched_tags[:3])}")
+            reasons.append(
+                f"匹配你偏好的多维标签：{'、'.join(map(format_bilingual_tag, matched_tags[:3]))}"
+            )
 
         if fit_reasons:
             reasons.extend(fit_reasons[:1])

@@ -171,23 +171,23 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 )
                 by_title[new_row.cells.get(3, "")] = tag_text
 
-            # 校验关键示例图书的典型标签命中
-            self.assertIn("哲学思辨", by_title["你会杀死那个胖子吗"])
-            self.assertIn("数学", by_title["像数学家一样思考."])
-            self.assertIn("现实与经典文学", by_title["冰心经典作品选."])
-            self.assertIn("商业与管理", by_title["卧底经济学.1"])
-            self.assertIn("历史人文", by_title["地道风物：湘西"])
+            # 校验关键示例图书的典型中英双语标签命中
+            self.assertIn("哲学思辨(Philosophy)", by_title["你会杀死那个胖子吗"])
+            self.assertIn("数学(Mathematics)", by_title["像数学家一样思考."])
+            self.assertIn("现实与经典文学(Literary & Classic Fiction)", by_title["冰心经典作品选."])
+            self.assertIn("商业与管理(Business & Management)", by_title["卧底经济学.1"])
+            self.assertIn("历史人文(History & Humanities)", by_title["地道风物：湘西"])
             self.assertIn(
-                "人工智能",
+                "人工智能(Artificial Intelligence)",
                 by_title["Artificial intelligence : building smarter machines"],
             )
-            self.assertIn("虚构", by_title["The Borrowers"])
-            self.assertIn("反乌托邦", by_title["Brave New World"])
+            self.assertIn("虚构(Fiction)", by_title["The Borrowers"])
+            self.assertIn("反乌托邦(Dystopian)", by_title["Brave New World"])
             self.assertIn(
-                "TOK:知识与政治",
+                "TOK:知识与政治(Knowledge & Politics)",
                 by_title["British politics : a very short introduction"],
             )
-            self.assertIn("艺术审美", by_title["Comic art"])
+            self.assertIn("艺术审美(Art & Aesthetics)", by_title["Comic art"])
 
             # 校验 OOXML 完整性：命名空间、mc:Ignorable、表头样式继承与 dimension 更新
             with zipfile.ZipFile(out_path, "r") as zf:
@@ -257,8 +257,9 @@ class TestExcelTaggingPipeline(unittest.TestCase):
             sheet = read_xlsx(xlsx_path)
             self.assertEqual(sheet.headers[6], "Curio标签")
             self.assertIn("Hi-Lo(高兴趣低难度)", sheet.rows[0].cells[6])
+            self.assertIn("共享地球(Sharing the Planet)", sheet.rows[0].cells[6])
             self.assertEqual(sheet.rows[1].cells.get(6, ""), "")
-            self.assertIn("高年级慎读", sheet.rows[2].cells[6])
+            self.assertIn("高年级慎读(Mature)", sheet.rows[2].cells[6])
 
             # 再次运行同一标签列时，原地覆盖第 6 列而不是重复追加第 7 列
             with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
