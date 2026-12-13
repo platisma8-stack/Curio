@@ -38,6 +38,7 @@ from curio.taxonomy import (
     strip_bilingual_suffix,
 )
 from curio.text_utils import TfidfVectorizer, cosine_similarity, tokenize_text
+from curio.usage import TokenUsage, extract_token_usage
 
 # 关键词规则键：(dimension, subdimension, canonical_tag, is_controlled, needs_review)
 RuleKey = tuple[str, str, str, bool, bool]
@@ -551,6 +552,7 @@ class BookTagger:
         }
         self._agent: Agent[None, BookTagOutput] | None = None
         self.model_name: str | None = None
+        self.last_usage: TokenUsage = TokenUsage()
         if model is not None and (
             isinstance(model, Model) or resolve_harness_model(model)[2]
         ):
@@ -671,6 +673,7 @@ class BookTagger:
         classification_hint: str | None = None,
         include_ib: bool = False,
     ) -> tuple[list[TagSuggestion], list[str]]:
+        self.last_usage = TokenUsage()
         raw: list[TagSuggestion] = self._lexile_suggestions(book)
         if self._agent is not None:
             llm_tags, reading_grades = self._llm_suggestions(
@@ -840,10 +843,13 @@ class BookTagger:
     ) -> tuple[list[TagSuggestion], list[str]]:
         assert self._agent is not None
         if not book.description.strip():
+            self.last_usage = TokenUsage()
             return [], []
 
         prompt = _build_book_prompt(book, classification_hint=classification_hint)
-        output = self._agent.run_sync(prompt).output
+        run_result = self._agent.run_sync(prompt)
+        self.last_usage = extract_token_usage(run_result, model_name=self.model_name)
+        output = run_result.output
         if output.insufficient_context:
             return [], []
 

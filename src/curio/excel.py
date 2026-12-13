@@ -43,6 +43,7 @@ from curio.taxonomy import (
     normalize_interest_level,
     strip_bilingual_suffix,
 )
+from curio.usage import TokenUsage
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -223,10 +224,16 @@ class ExcelBookTagEntry:
     diagnostic_summary: str = ""
     audit_record: dict[str, Any] | None = None
     ib_tags: tuple[str, ...] = ()
+    enrichment_usage: TokenUsage = field(default_factory=TokenUsage)
+    tagging_usage: TokenUsage = field(default_factory=TokenUsage)
 
     @property
     def formatted_reading_grades(self) -> str:
         return ",".join(self.reading_grades)
+
+    @property
+    def usage(self) -> TokenUsage:
+        return self.enrichment_usage + self.tagging_usage
 
 
 @dataclass(frozen=True)
@@ -250,6 +257,7 @@ class ExcelTaggingResult:
     ib_column: str | None = None
     ib_column_letter: str | None = None
     audit_log_path: Path | None = None
+    total_usage: TokenUsage = field(default_factory=TokenUsage)
 
 
 # ============================================================================
@@ -1368,6 +1376,9 @@ def _tag_single_row(
         classification_hint=call_cues.classification_hint if tagger.uses_llm else None,
         include_ib=include_ib_mapping,
     )
+    enrichment_usage = trace.usage if trace is not None else TokenUsage()
+    tagging_usage = tagger.last_usage
+    combined_usage = enrichment_usage + tagging_usage
     if tagger.uses_llm and not book.keyword_tags() and call_cues.tags:
         tagger.add_tags(book, call_cues.tags)
 
@@ -1391,6 +1402,9 @@ def _tag_single_row(
             "reading_grades": list(reading_grades),
             "needs_review": needs_review,
             **trace.to_audit_dict(),
+            "usage": combined_usage.to_dict(),
+            "enrichment_usage": enrichment_usage.to_dict(),
+            "tagging_usage": tagging_usage.to_dict(),
         }
 
     placeholder = ExcelBookTagEntry(
@@ -1407,6 +1421,8 @@ def _tag_single_row(
         diagnostic_summary=diagnostic_summary,
         audit_record=audit_record,
         ib_tags=ib_tags,
+        enrichment_usage=enrichment_usage,
+        tagging_usage=tagging_usage,
     )
     return book, open_scores, placeholder
 
@@ -1473,6 +1489,8 @@ def _finalize_batch_entries(
                 diagnostic_summary=stub.diagnostic_summary,
                 audit_record=audit_record,
                 ib_tags=stub.ib_tags,
+                enrichment_usage=stub.enrichment_usage,
+                tagging_usage=stub.tagging_usage,
             )
         )
     return finalized
@@ -1609,6 +1627,7 @@ def tag_excel_books(
     ib_col_letter = written_map[ib_column][1] if include_ib_mapping else None
 
     enriched_rows = sum(1 for e in entries if e.description_source is not None)
+    total_usage = TokenUsage.sum(e.usage for e in entries)
 
     written_audit_path: Path | None = None
     if audit_log_path is not None:
@@ -1627,6 +1646,7 @@ def tag_excel_books(
                 "missed_rows": len(entries) - enriched_rows,
                 "hit_rate": round(enriched_rows / len(entries), 4) if entries else 0.0,
                 "sources": source_counts,
+                "usage": total_usage.to_dict(),
             },
             "records": [
                 e.audit_record
@@ -1640,6 +1660,9 @@ def tag_excel_books(
                     "description_length": len(e.description),
                     "tags": list(e.tags),
                     "reading_grades": list(e.reading_grades),
+                    "usage": e.usage.to_dict(),
+                    "enrichment_usage": e.enrichment_usage.to_dict(),
+                    "tagging_usage": e.tagging_usage.to_dict(),
                     "failure_summary": e.diagnostic_summary or None,
                 }
                 for e in entries
@@ -1668,4 +1691,5 @@ def tag_excel_books(
         ib_column=ib_column if include_ib_mapping else None,
         ib_column_letter=ib_col_letter,
         audit_log_path=written_audit_path,
+        total_usage=total_usage,
     )
