@@ -612,17 +612,22 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
             self.assertEqual(result.description_column_letter, "D")
             self.assertEqual(result.column_letter, "E")
 
-            # 第 1 行因线上简介命中了「人工智能」「共享地球」等标签
+            # 第 1 行因线上简介命中了「人工智能」「共享地球」等双语标签
             row1 = result.entries[0]
             self.assertEqual(row1.description_source, "google_books")
             self.assertTrue(
-                {"人工智能", "共享地球", "计算机科学"} & set(row1.tags),
+                {
+                    "人工智能(Artificial Intelligence)",
+                    "共享地球(Sharing the Planet)",
+                    "计算机科学(Computer Science)",
+                }
+                & set(row1.tags),
                 f"期望线上简介触发对应标签，实际: {row1.tags}",
             )
             # 第 2 行因线上简介命中了「高年级慎读」护栏并标记馆员复核
             row2 = result.entries[1]
             self.assertTrue(row2.needs_review)
-            self.assertIn("高年级慎读", row2.tags)
+            self.assertIn("高年级慎读(Mature)", row2.tags)
             # 第 3 行即使 Excel 有本地备注，依然强制查询线上数据库并采用线上简介
             row3 = result.entries[2]
             self.assertEqual(row3.description_source, "google_books")

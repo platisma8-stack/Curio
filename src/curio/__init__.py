@@ -69,8 +69,10 @@ from curio.tagging import (
 from curio.taxonomy import (
     CONTROLLED_VOCABULARIES,
     DIMENSION_LABELS,
+    TAG_EN,
     export_taxonomy_json_schema,
     format_academic_summary,
+    format_bilingual_tag,
     format_junior_badges,
     parse_lexile,
 )
@@ -134,8 +136,10 @@ __all__ = [
     "sanitize_description",
     "CONTROLLED_VOCABULARIES",
     "DIMENSION_LABELS",
+    "TAG_EN",
     "export_taxonomy_json_schema",
     "format_academic_summary",
+    "format_bilingual_tag",
     "format_junior_badges",
     "parse_lexile",
 ]

@@ -23,27 +23,12 @@ from curio.taxonomy import (
     CONTENT_ADVISORY_SEVERITY,
     CONTROLLED_VOCABULARIES,
     FICTION_GENRES,
+    TAG_EN,
     TAG_SYNONYMS,
     derive_length_bucket,
-    normalize_interest_level,
     parse_lexile,
 )
 from curio.text_utils import TfidfVectorizer, cosine_similarity, tokenize_text
-
-# 兼容旧版导出名称，合并细粒度常用别名
-DEFAULT_TAG_SYNONYMS: dict[str, str] = {
-    **TAG_SYNONYMS,
-    "python": "Python",
-    "py": "Python",
-    "software engineering": "软件工程",
-    "软件开发": "软件工程",
-    "distributed systems": "分布式系统",
-    "database": "数据库",
-    "architecture": "架构",
-    "self-help": "自我管理",
-    "自我成长": "自我管理",
-    "个人成长": "自我管理",
-}
 
 # 多维关键词词典：(dimension, subdimension, canonical_tag, is_controlled, needs_review) -> 触发词元组
 RuleKey = tuple[str, str, str, bool, bool]
@@ -767,9 +752,10 @@ class ControlledTag(BaseModel):
 
 
 class OpenTopic(BaseModel):
-    """开放细粒度探究微主题（2-8字）及原文依据。"""
+    """开放细粒度探究微主题（中英双语）及原文依据。"""
 
-    tag: str = Field(description="细粒度探究微主题，2-8字")
+    zh: str = Field(description="细粒度探究微主题中文名，2-8字")
+    en: str = Field(description="Concise English micro-topic name, 1-4 words")
     confidence: float = Field(ge=0.0, le=1.0)
     evidence: str = Field(description="简介中直接支持该主题的原文片段")
 
@@ -801,7 +787,7 @@ def _build_tagging_instructions() -> str:
     return (
         "你是 Curio（奇阅）IB K-12 双语图书馆的图书多维打标专家。请仅根据提供的书籍元数据与简介完成结构化打标：\n"
         "1. controlled_tags 必须严格从以下受控词表中选择，严禁造词；优先覆盖适读学段、题材、IB课程、阅读体验等活跃维度。\n"
-        "2. micro_topics 输出 1~3 个 2~8 字的开放细粒度探究微主题（如「海洋微塑料」「算法偏见」）。\n"
+        "2. micro_topics 输出 1~3 个中英双语的细粒度探究微主题（如 zh=\"海洋微塑料\", en=\"Ocean Microplastics\"）。\n"
         "3. 每个标签必须附带 0~1 的 confidence 与简介原文依据 evidence；无依据不得臆测。\n"
         "4. 若简介过短或仅为营销赞誉、缺乏实质情节/主题信息，设 insufficient_context=true 并留空标签列表。\n"
         "5. content_advisory 独立执行 K-12 安全审查（全龄安全 / 轻度冲突 / 高年级慎读，宁严勿松），非全龄安全必须填写 advisory_evidence。\n\n"
@@ -871,7 +857,7 @@ class BookTagger:
             structured_rules or STRUCTURED_TAG_RULES
         )
         self.synonyms: dict[str, str] = {
-            k.strip().lower(): v for k, v in (synonyms or DEFAULT_TAG_SYNONYMS).items()
+            k.strip().lower(): v for k, v in (synonyms or TAG_SYNONYMS).items()
         }
         self._agent: Agent[None, BookTagOutput] | None = None
         self.model_name: str | None = None
@@ -885,12 +871,7 @@ class BookTagger:
     def normalize_tag(self, raw_tag: str) -> str:
         """清洗并归一化单个标签（去空白 + 中英双语同义词映射）。"""
         cleaned = " ".join(raw_tag.strip().split())
-        if not cleaned:
-            return ""
-        interest = normalize_interest_level(cleaned)
-        if interest is not None and cleaned.upper() in ("KG", "G1-G2", "G3-G5", "G6-G8", "G9-G10", "G11-G12"):
-            return interest
-        return self.synonyms.get(cleaned.lower(), cleaned)
+        return self.synonyms.get(cleaned.lower(), cleaned) if cleaned else ""
 
     def normalize_tags(self, tags: Iterable[str]) -> list[str]:
         """批量归一化并去重（保持首次出现顺序）。"""
@@ -1146,9 +1127,11 @@ class BookTagger:
 
         for item in output.micro_topics:
             ev = item.evidence.strip()
-            topic = self.normalize_tag(item.tag)
-            if not topic or not ev or item.confidence < min_score:
+            zh = self.normalize_tag(item.zh)
+            en = item.en.strip()
+            if not zh or not ev or item.confidence < min_score:
                 continue
+            topic = zh if zh in TAG_EN or not en or en.lower() == zh.lower() else f"{zh}({en})"
             suggestions.append(
                 TagSuggestion(
                     tag=topic,

@@ -443,7 +443,10 @@ class TestBookMetadataHarness(unittest.TestCase):
                 self.assertEqual(res.enriched_rows, 1)
                 self.assertEqual(res.audit_log_path, excel_audit)
                 self.assertEqual(res.entries[0].description_source, "google_books")
-                self.assertTrue({"共享地球", "计算机科学"} & set(res.entries[0].tags))
+                self.assertTrue(
+                    {"共享地球(Sharing the Planet)", "计算机科学(Computer Science)"}
+                    & set(res.entries[0].tags)
+                )
                 sheet = read_xlsx(out_xlsx)
                 self.assertIn("塑料污染", sheet.rows[0].cells[4])
 
