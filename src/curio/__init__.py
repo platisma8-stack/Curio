@@ -82,6 +82,14 @@ from curio.taxonomy import (
     format_junior_badges,
     parse_lexile,
 )
+from curio.usage import (
+    BookUsageItem,
+    TokenUsage,
+    extract_token_usage,
+    format_cost_usd,
+    format_token_usage,
+    format_usage_report,
+)
 
 __all__ = [
     "Book",
@@ -154,4 +162,10 @@ __all__ = [
     "format_bilingual_tag",
     "format_junior_badges",
     "parse_lexile",
+    "TokenUsage",
+    "BookUsageItem",
+    "extract_token_usage",
+    "format_cost_usd",
+    "format_token_usage",
+    "format_usage_report",
 ]

@@ -74,6 +74,7 @@ from curio.enrichment import (
 )
 from curio.models import Book
 from curio.taxonomy import derive_length_bucket
+from curio.usage import TokenUsage, extract_token_usage
 
 DEFAULT_HARNESS_INSTRUCTIONS = """\
 你是 Curio（奇阅）图书馆的线上书目简介提取助手。
@@ -181,6 +182,7 @@ class HarnessLookupTrace:
     probes: tuple[HttpProbeRecord, ...] = ()
     elapsed_ms: float = 0.0
     tool_hits: tuple[str, ...] = ()
+    usage: TokenUsage = field(default_factory=TokenUsage)
 
     def failure_summary(self) -> str:
         """提炼简短可读的失败诊断摘要，供 CLI 与审计日志展示。"""
@@ -219,6 +221,7 @@ class HarnessLookupTrace:
             "tools_called": list(self.tools_called),
             "tool_hits": list(self.tool_hits),
             "elapsed_ms": round(self.elapsed_ms, 1),
+            "usage": self.usage.to_dict(),
             "failure_summary": self.failure_summary() or None,
             "probes": [p.to_dict() for p in self.probes],
         }
@@ -882,6 +885,8 @@ class BookMetadataHarness:
             enable_web_research=enable_web_research,
             max_tool_calls=max_tool_calls,
         )
+        self.last_trace: HarnessLookupTrace | None = None
+        self.last_usage: TokenUsage = TokenUsage()
 
     def close(self) -> None:
         self._transport.close()
@@ -930,7 +935,8 @@ class BookMetadataHarness:
         cache_key = self._transport._build_cache_key(query)
         if cache_key is None:
             empty = HarnessBookMetadata(found=False, description="", source="none")
-            return HarnessLookupTrace(
+            usage = TokenUsage()
+            trace = HarnessLookupTrace(
                 query=query,
                 output=empty,
                 metadata=None,
@@ -938,7 +944,11 @@ class BookMetadataHarness:
                 model_name=self.model_name,
                 reasoning_effort=self.reasoning_effort,
                 elapsed_ms=(time.monotonic() - start) * 1000.0,
+                usage=usage,
             )
+            self.last_trace = trace
+            self.last_usage = usage
+            return trace
 
         if not force_refresh:
             hit, cached = self._transport._read_cache(cache_key)
@@ -956,7 +966,8 @@ class BookMetadataHarness:
                     if cached is not None
                     else HarnessBookMetadata(found=False, description="", source="none")
                 )
-                return HarnessLookupTrace(
+                usage = TokenUsage()
+                trace = HarnessLookupTrace(
                     query=query,
                     output=out,
                     metadata=cached,
@@ -965,12 +976,17 @@ class BookMetadataHarness:
                     reasoning_effort=self.reasoning_effort,
                     from_cache=True,
                     elapsed_ms=(time.monotonic() - start) * 1000.0,
+                    usage=usage,
                 )
+                self.last_trace = trace
+                self.last_usage = usage
+                return trace
 
         self._transport.clear_probes()
         deps = BookHarnessDeps(query=query, fetcher=self._transport)
         run_result = self.agent.run_sync(self._build_prompt(query), deps=deps)
         probes = self._transport.take_probes()
+        usage = extract_token_usage(run_result, model_name=self.model_name)
         output = run_result.output
         metadata = output.to_enriched_metadata()
         self._transport._write_cache(cache_key, metadata)
@@ -981,7 +997,7 @@ class BookMetadataHarness:
             for part in msg.parts
             if isinstance(part, NativeToolCallPart)
         ]
-        return HarnessLookupTrace(
+        trace = HarnessLookupTrace(
             query=query,
             output=output,
             metadata=metadata,
@@ -992,7 +1008,11 @@ class BookMetadataHarness:
             probes=probes,
             elapsed_ms=(time.monotonic() - start) * 1000.0,
             tool_hits=tuple(deps.tool_hits),
+            usage=usage,
         )
+        self.last_trace = trace
+        self.last_usage = usage
+        return trace
 
     def fetch(
         self,

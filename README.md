@@ -36,6 +36,11 @@ CURIO_REASONING_EFFORT=high
 
 # Google Books API Key（可选，用于提高 Google Books 检索配额）
 GOOGLEBOOK_API_KEY=your_google_books_api_key
+
+# 可选：自定义模型单价（USD / 百万 tokens），用于覆盖或补充内置定价表计算每次运行成本
+# CURIO_INPUT_PRICE_PER_MTOK=1.0
+# CURIO_OUTPUT_PRICE_PER_MTOK=5.0
+# CURIO_CACHE_READ_PRICE_PER_MTOK=0.25
 ```
 
 > 说明：

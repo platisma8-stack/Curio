@@ -34,6 +34,7 @@ from curio.taxonomy import (
     format_bilingual_tag,
     format_junior_badges,
 )
+from curio.usage import BookUsageItem, TokenUsage, format_usage_report
 
 DEFAULT_DB_PATH = Path("data") / "library.json"
 
@@ -148,6 +149,12 @@ def _print_recommendations(recs: list[Recommendation], view: str = "standard") -
             )
         if rec.reasons:
             print(f"   理由: {'；'.join(rec.reasons)}")
+
+
+def _print_usage_summary(items: list[BookUsageItem]) -> None:
+    print()
+    for line in format_usage_report(items):
+        print(line)
 
 
 def cmd_list(repo: LibraryRepository, args: argparse.Namespace) -> int:
@@ -269,6 +276,7 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 overwrite_description=True,
                 require_online=args.strict_online,
             )
+            enrichment_usage = harness.last_usage
     except LookupError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return 1
@@ -282,8 +290,10 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
     else:
         print("未在线上图书数据库查询到可用简介，将继续使用现有参考信息。")
 
+    tagging_usage = TokenUsage()
     if args.auto_tag:
         suggestions = tagger.auto_tag_book(book, corpus=repo.list_books())
+        tagging_usage = tagger.last_usage
         if suggestions:
             print("自动打标建议已应用：")
             for s in suggestions:
@@ -298,6 +308,15 @@ def cmd_add_book(repo: LibraryRepository, args: argparse.Namespace) -> int:
     print(
         f"已保存图书 [{book.id}] 《{book.title}》，当前标签: "
         f"{', '.join(map(format_bilingual_tag, book.all_tags())) or '无'}"
+    )
+    _print_usage_summary(
+        [
+            BookUsageItem(
+                label=f"[{book.id}] 《{book.title}》",
+                enrichment_usage=enrichment_usage,
+                tagging_usage=tagging_usage,
+            )
+        ]
     )
     return 0
 
@@ -363,6 +382,7 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
     )
 
     changed = False
+    usage_items: list[BookUsageItem] = []
     try:
         for book in targets:
             assert book is not None
@@ -375,6 +395,7 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
             except LookupError as exc:
                 print(f"错误：{exc}", file=sys.stderr)
                 return 1
+            enrichment_usage = harness.last_usage
             if enriched is not None:
                 print(
                     f"[{book.id}] 《{book.title}》 已从 [{enriched.source}] 获取线上简介"
@@ -387,6 +408,13 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
                 max_tags=args.max_tags,
                 min_score=args.min_score,
                 exclude_existing=not args.overwrite,
+            )
+            usage_items.append(
+                BookUsageItem(
+                    label=f"[{book.id}] 《{book.title}》",
+                    enrichment_usage=enrichment_usage,
+                    tagging_usage=tagger.last_usage,
+                )
             )
             print(
                 f"[{book.id}] 《{book.title}》 现有标签: "
@@ -418,6 +446,7 @@ def cmd_auto_tag(repo: LibraryRepository, args: argparse.Namespace) -> int:
         print("\n已将自动标签写入书库。")
     elif not args.apply:
         print("\n当前为预览模式；如需写入书库，请追加 --apply 参数。")
+    _print_usage_summary(usage_items)
     return 0
 
 
@@ -610,6 +639,16 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
             f"  - 第 {entry.row_number} 行 《{entry.title}》 -> "
             f"{entry.formatted_tags or '（无标签）'}{grade_flag}{src_flag}{review_flag}"
         )
+    _print_usage_summary(
+        [
+            BookUsageItem(
+                label=f"第 {entry.row_number} 行 《{entry.title}》",
+                enrichment_usage=entry.enrichment_usage,
+                tagging_usage=entry.tagging_usage,
+            )
+            for entry in result.entries
+        ]
+    )
     return 0
 
 
@@ -654,10 +693,16 @@ def cmd_lookup(_repo: LibraryRepository | None, args: argparse.Namespace) -> int
         )
         print(f"审计日志: {args.audit_log}")
     meta = trace.metadata
+    book_label = (
+        f"《{meta.matched_title}》"
+        if meta and meta.matched_title
+        else (f"《{query.full_title}》" if query.full_title else f"ISBN {query.isbn or '未知'}")
+    )
     if meta is None:
         diag = trace.failure_summary()
         suffix = f"（诊断: {diag}）" if diag else ""
         print(f"未在线上公共图书数据库查询到可用简介{suffix}。")
+        _print_usage_summary([BookUsageItem(label=book_label, enrichment_usage=trace.usage)])
         return 0
 
     print(f"命中数据源: {meta.source}")
@@ -668,6 +713,7 @@ def cmd_lookup(_repo: LibraryRepository | None, args: argparse.Namespace) -> int
     if meta.page_count:
         print(f"页数: {meta.page_count}")
     print(f"书籍简介: {meta.description}")
+    _print_usage_summary([BookUsageItem(label=book_label, enrichment_usage=trace.usage)])
     return 0
 
 
