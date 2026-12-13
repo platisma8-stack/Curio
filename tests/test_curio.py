@@ -11,7 +11,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pydantic import ValidationError
-from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    RetryPromptPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from curio.cli import main as cli_main
@@ -30,8 +37,16 @@ from curio.sample_data import (
     create_sample_readers,
 )
 from curio.storage import LibraryRepository
-from curio.tagging import BookTagOutput, BookTagger
+from curio.tagging import (
+    BookTagOutput,
+    BookTagger,
+    OpenTopic,
+    fold_redundant_tags,
+    tags_conflict,
+    validate_open_topic,
+)
 from curio.taxonomy import (
+    ALL_GENRES,
     export_taxonomy_json_schema,
     format_academic_summary,
     format_bilingual_tag,
@@ -83,12 +98,15 @@ class TestTaxonomyAndModels(unittest.TestCase):
         self.assertIn("TOK:自然科学(Natural Sciences)", academic_text)
         self.assertIn("地球往事#1·强连贯", academic_text)
 
-        self.assertEqual(format_bilingual_tag("哲学思辨"), "哲学思辨(Philosophy)")
+        self.assertEqual(format_bilingual_tag("哲学"), "哲学(Philosophy)")
         self.assertEqual(format_bilingual_tag("大声朗读(Read-Aloud)"), "大声朗读(Read-Aloud)")
         self.assertEqual(format_bilingual_tag("G6-G8"), "G6-G8")
+        # 受控主题词表均简洁无“与”拼接词
+        self.assertFalse(any("与" in g for g in ALL_GENRES))
 
         schema = export_taxonomy_json_schema()
-        self.assertEqual(schema["title"], "CurioIBK12BookTagSchema")
+        self.assertEqual(schema["title"], "CurioBookTagSchema")
+        self.assertIn("subjects", schema["properties"])
         self.assertIn("readability", schema["properties"])
         self.assertIn("ib", schema["properties"])
 
@@ -115,41 +133,81 @@ class TestBookTagger(unittest.TestCase):
         )
         self.assertIn("我们是谁", book.ib.pyp_themes)
         self.assertIn("懂得关爱", book.ib.learner_profile)
-        self.assertIn("硬核科幻", book.subjects.genres)
+        self.assertIn("科幻", book.subjects.genres)
         self.assertEqual(book.subjects.fiction_type, "虚构")
         self.assertIn("SEL社交情感支持", book.operations.scenarios)
         self.assertEqual(book.format_info.book_format, "图像小说/漫画")
         self.assertIn("海洋塑料微粒", book.subjects.micro_topics)
 
         # 按英文别名或完整双语标签移除同样能清理对应结构化维度
-        self.assertEqual(self.tagger.normalize_tag("哲学思辨(Philosophy)"), "哲学思辨")
+        self.assertEqual(self.tagger.normalize_tag("哲学(Philosophy)"), "哲学")
+        self.assertEqual(self.tagger.normalize_tag("经济学"), "经济")
+        self.assertEqual(self.tagger.normalize_tag("管理"), "商业")
         self.tagger.remove_tags(book, ["science fiction", "我们是谁(Who We Are)"])
-        self.assertNotIn("硬核科幻", book.subjects.genres)
+        self.assertNotIn("科幻", book.subjects.genres)
         self.assertNotIn("我们是谁", book.ib.pyp_themes)
 
-    def test_auto_tag_infers_metadata_cues_ib_themes_and_safety_review(self) -> None:
+    def test_fold_redundant_tags_splits_and_dedups_similar_shared_fields_and_caps_at_five(self) -> None:
+        # 1) 含“与”拼接词拆分为独立简洁标签
+        self.assertEqual(fold_redundant_tags(["政治与社会", "校园与成长"]), ["政治", "社会", "校园", "成长"])
+        self.assertEqual(fold_redundant_tags(["地理与地域文化"]), ["地理", "地域文化"])
+        self.assertEqual(fold_redundant_tags(["海洋生态与塑料污染"]), ["海洋生态", "塑料污染"])
+
+        # 2) 意思相似仅保留其中一个（含拆分后再去重）
+        self.assertEqual(fold_redundant_tags(["经济与商业", "商业与管理", "经济", "管理"]), ["经济"])
+        self.assertEqual(fold_redundant_tags(["天文与宇宙", "航天"]), ["天文"])
+        self.assertEqual(fold_redundant_tags(["推理", "悬疑"]), ["推理"])
+        self.assertEqual(fold_redundant_tags(["哲学思辨", "哲学", "变化", "联系", "功能"]), ["哲学"])
+
+        # 3) 带有相同字段仅保留最核心/最简洁的 1 个
+        self.assertTrue(tags_conflict("数学", "数学思维"))
+        self.assertTrue(tags_conflict("政治", "英国政治"))
+        self.assertTrue(tags_conflict("人工智能", "人工智能风险"))
+        self.assertFalse(tags_conflict("地理", "地域文化"))
+        self.assertEqual(fold_redundant_tags(["数学思维", "数学"]), ["数学"])
+        self.assertEqual(fold_redundant_tags(["政治", "英国政治"]), ["政治"])
+        self.assertEqual(
+            fold_redundant_tags(["计算机", "人工智能", "人工智能风险(Artificial Intelligence Risks)"]),
+            ["计算机", "人工智能"],
+        )
+        self.assertEqual(fold_redundant_tags(["历史", "历史小说"]), ["历史"])
+
+        # 4) 每本书最多五个标签（即便传入 max_tags=10）
+        self.assertEqual(
+            len(fold_redundant_tags(["哲学", "伦理", "历史", "政治", "社会", "艺术", "设计"], max_tags=10)),
+            5,
+        )
+
+    def test_auto_tag_infers_metadata_cues_safety_review_and_optional_age_gated_ib(self) -> None:
         book = Book(
             id="t2",
             title="战火中的人工智能伦理手记",
             author="测试作者",
             description="在战争残酷与心理创伤背景下，青年科学家用 Python 剖析神经网络算法偏见与科技伦理。",
-            readability=ReadabilityProfile(lexile="HL680L"),
+            readability=ReadabilityProfile(interest_levels=["G9-G10"], lexile="HL680L"),
             format_info=FormatEffortProfile(page_count=180),
         )
         suggestions = self.tagger.auto_tag_book(book, corpus=self.corpus, max_tags=10)
         suggested_map = {s.tag: s for s in suggestions}
 
-        # 蓝思 HL 前缀触发 Hi-Lo 场景，页数自动推导中篇负荷
+        # 默认不输出 IB 标签；蓝思 HL 前缀触发 Hi-Lo 场景，页数自动推导中篇负荷
         self.assertEqual(book.format_info.length_bucket, "中篇(50-200页)")
         self.assertIn("Hi-Lo(高兴趣低难度)", suggested_map)
+        self.assertIn("计算机", book.subjects.genres)
         self.assertIn("人工智能", book.subjects.micro_topics)
-        self.assertTrue(
-            {"科学与技术创新", "公平与发展"} & set(book.ib.myp_global_contexts)
-        )
+        self.assertLessEqual(len(book.keyword_tags()), 5)
+        self.assertEqual(book.ib.pyp_themes, [])
+        self.assertEqual(book.ib.myp_global_contexts, [])
 
         # 战争残酷与心理创伤应触发高年级慎读，且强制标记馆员人工复核
         self.assertEqual(book.readability.content_advisory, "高年级慎读")
         self.assertTrue(suggested_map["高年级慎读"].needs_review)
+
+        # 显式开启 include_ib=True 时按学段互斥：中学书目严禁输出 PYP 标签，但允许 MYP/TOK
+        self.tagger.auto_tag_book(book, max_tags=10, include_ib=True)
+        self.assertEqual(book.ib.pyp_themes, [])
+        self.assertEqual(book.ib.pyp_concepts, [])
+        self.assertTrue({"科学与技术创新", "公平与发展"} & set(book.ib.myp_global_contexts))
 
     def test_dimension_statistics(self) -> None:
         dim_stats = BookTagger.dimension_statistics(self.corpus)
@@ -158,7 +216,7 @@ class TestBookTagger(unittest.TestCase):
         self.assertTrue(len(dim_stats["readability"]) > 0)
 
     def test_llm_structured_tagging_schema_evidence_and_guardrail(self) -> None:
-        # 1) 受控枚举强校验：拒绝词表外乱造标签
+        # 1) 受控枚举强校验：拒绝词表外乱造标签与非主题 IB/空泛词
         with self.assertRaises(ValidationError):
             BookTagOutput.model_validate(
                 {
@@ -167,9 +225,59 @@ class TestBookTagger(unittest.TestCase):
                     ]
                 }
             )
+        for bad_topic in (
+            "电车难题：少数人牺牲有必要吗",
+            "科学与技术",
+            "失家与迁徙",
+            "被迫迁徙",
+            "咖啡店选址",
+            "变化",
+            "功能",
+        ):
+            self.assertIsNotNone(validate_open_topic(bad_topic))
+            with self.assertRaises(ValidationError):
+                OpenTopic(zh=bad_topic, en="Bad Topic", confidence=0.9, evidence="原文")
 
-        # 2) 正常结构化输出：证据绑定、阈值过滤、开放微主题与安全分级复核
-        def fake_tagger_llm(_messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        # 2) OutputGuardrail 拦截相似/同字段冲突标签并触发重试，重试后输出干净标签
+        saw_retry = False
+
+        def fake_tagger_llm(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            nonlocal saw_retry
+            for msg in messages:
+                if isinstance(msg, ModelRequest):
+                    for part in msg.parts:
+                        if isinstance(part, (RetryPromptPart, ToolReturnPart)) and (
+                            "相同字段" in str(part.content) or "属于受控词表" in str(part.content)
+                        ):
+                            saw_retry = True
+
+            if not saw_retry:
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            tool_name=info.output_tools[0].name,
+                            args={
+                                "insufficient_context": False,
+                                "content_advisory": "高年级慎读",
+                                "advisory_evidence": "描写极权监控与社会压迫",
+                                "controlled_tags": [
+                                    {"tag": "反乌托邦", "confidence": 0.95, "evidence": "极权监控下的未来社会"},
+                                    {"tag": "经典文学", "confidence": 0.85, "evidence": "反乌托邦文学代表作"},
+                                ],
+                                "micro_topics": [
+                                    # 与已选标签“经典文学”共享字段“文学”，应被 OutputGuardrail 拦截并要求重试
+                                    {
+                                        "zh": "现代文学",
+                                        "en": "Modern Literature",
+                                        "confidence": 0.8,
+                                        "evidence": "现代文学代表作",
+                                    }
+                                ],
+                            },
+                        )
+                    ]
+                )
+
             return ModelResponse(
                 parts=[
                     ToolCallPart(
@@ -179,13 +287,10 @@ class TestBookTagger(unittest.TestCase):
                             "content_advisory": "高年级慎读",
                             "advisory_evidence": "描写极权监控与社会压迫",
                             "controlled_tags": [
-                                {"tag": "G9-G10", "confidence": 0.92, "evidence": "面向高中读者思考社会制度"},
                                 {"tag": "反乌托邦", "confidence": 0.95, "evidence": "极权监控下的未来社会"},
-                                {"tag": "公平与发展", "confidence": 0.85, "evidence": "质疑制度公正与自由"},
-                                {"tag": "深沉思辨", "confidence": 0.80, "evidence": "引发对权力与人性的深刻反思"},
                                 # 无原文依据与低置信度标签应被过滤
-                                {"tag": "幽默搞笑", "confidence": 0.90, "evidence": "   "},
-                                {"tag": "奇幻魔法", "confidence": 0.10, "evidence": "微弱线索"},
+                                {"tag": "幽默", "confidence": 0.90, "evidence": "   "},
+                                {"tag": "奇幻", "confidence": 0.10, "evidence": "微弱线索"},
                             ],
                             "micro_topics": [
                                 {
@@ -215,19 +320,18 @@ class TestBookTagger(unittest.TestCase):
             description="一部描写极权监控与社会压迫、引发对权力与人性深刻反思的未来社会小说。",
             readability=ReadabilityProfile(lexile="HL640L"),
         )
-        suggestions = tagger.auto_tag_book(book, max_tags=10, min_score=0.25)
+        suggestions = tagger.auto_tag_book(book, max_tags=6, min_score=0.25)
         by_tag = {s.tag: s for s in suggestions}
 
+        self.assertTrue(saw_retry, "OutputGuardrail 应拦截带有相同字段的冲突标签并触发重试")
         self.assertIn("反乌托邦", by_tag)
         self.assertEqual(by_tag["反乌托邦"].matched_keywords, ("极权监控下的未来社会",))
         self.assertIn("极权监控(Totalitarian Surveillance)", book.subjects.micro_topics)
         self.assertIn("人工智能", book.subjects.micro_topics)
         self.assertEqual(format_bilingual_tag("人工智能"), "人工智能(Artificial Intelligence)")
-        self.assertIn("公平与发展", book.ib.myp_global_contexts)
-        self.assertIn("深沉思辨", book.experience.moods)
         self.assertIn("Hi-Lo(高兴趣低难度)", by_tag)
-        self.assertNotIn("幽默搞笑", by_tag)
-        self.assertNotIn("奇幻魔法", by_tag)
+        self.assertNotIn("幽默", by_tag)
+        self.assertNotIn("奇幻", by_tag)
         self.assertEqual(book.readability.content_advisory, "高年级慎读")
         self.assertTrue(by_tag["高年级慎读"].needs_review)
         self.assertEqual(tagger.validate_book_controlled_tags(book), [])
@@ -245,7 +349,7 @@ class TestBookTagger(unittest.TestCase):
                         args={
                             "insufficient_context": True,
                             "controlled_tags": [
-                                {"tag": "硬核科幻", "confidence": 0.9, "evidence": "臆测"}
+                                {"tag": "科幻", "confidence": 0.9, "evidence": "臆测"}
                             ],
                         },
                     )
@@ -410,16 +514,17 @@ class TestStorageAndCli(unittest.TestCase):
                 code_demo = cli_main(["--db", str(db_path), "demo"])
             self.assertEqual(code_tags, 0)
             self.assertEqual(code_demo, 0)
-            self.assertIn("IB K-12 六大核心维度标签统计", buf_demo.getvalue())
+            self.assertIn("分维度标签统计", buf_demo.getvalue())
             self.assertIn("趣味徽章", buf_demo.getvalue())
 
-            # 重新加载验证六维字段持久化完整
+            # 重新加载验证结构化字段持久化完整（不自动污染 PYP 标签）
             reloaded = LibraryRepository.load_or_create_sample(db_path)
             b25 = reloaded.get_book("b25")
             self.assertIsNotNone(b25)
             assert b25 is not None
             self.assertEqual(b25.format_info.length_bucket, "中篇(50-200页)")
-            self.assertIn("共享地球", b25.ib.pyp_themes)
+            self.assertIn("生态", b25.subjects.genres)
+            self.assertEqual(b25.ib.pyp_themes, [])
 
     def test_readonly_cli_commands_do_not_generate_library_json(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

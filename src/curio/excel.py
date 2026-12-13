@@ -34,9 +34,13 @@ from curio.models import (
 )
 from curio.tagging import BookTagger
 from curio.taxonomy import (
+    ALL_GENRES,
+    MAX_BOOK_TAGS,
+    TAG_EN,
     format_bilingual_tag,
     format_junior_badges,
     normalize_interest_level,
+    strip_bilingual_suffix,
 )
 
 _MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -192,11 +196,12 @@ class ExcelSheetData:
 
 @dataclass(frozen=True)
 class CallNumberCues:
-    """从索书号（DDC / 中图法 CLC / 校本前缀）提取的图书元数据与标签线索。"""
+    """从索书号（DDC / 中图法 CLC / 校本前缀）提取的图书元数据与分类线索。"""
 
     interest_levels: tuple[str, ...] = ()
     fiction_type: str | None = None
     book_format: str | None = None
+    classification_hint: str | None = None
     tags: tuple[str, ...] = ()
 
 
@@ -215,6 +220,7 @@ class ExcelBookTagEntry:
     online_lookup_attempted: bool = True
     diagnostic_summary: str = ""
     audit_record: dict[str, Any] | None = None
+    ib_tags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -233,6 +239,8 @@ class ExcelTaggingResult:
     enriched_rows: int = 0
     description_column: str | None = None
     description_column_letter: str | None = None
+    ib_column: str | None = None
+    ib_column_letter: str | None = None
     audit_log_path: Path | None = None
 
 
@@ -941,152 +949,129 @@ def parse_sublocation_cues(sublocation: str) -> list[str]:
 
 
 def parse_call_number_cues(call_number: str) -> CallNumberCues:
-    """解析索书号中的校本前缀、杜威十进制（DDC）及中图法（CLC）分类线索。"""
+    """解析索书号中的学段前缀、杜威十进制（DDC）及中图法（CLC）正交主题线索。"""
     raw = call_number.strip()
     if not raw:
         return CallNumberCues()
 
     upper = raw.upper()
-    tokens = [tok for tok in re.split(r"[\s]+", upper) if tok]
+    tokens = upper.split()
     prefix = tokens[0] if tokens else ""
 
-    interest_levels: list[str] = []
+    level_prefixes: dict[str, tuple[str, ...]] = {
+        "DP": ("G11-G12",),
+        "IBDP": ("G11-G12",),
+        "MYP": ("G6-G8", "G9-G10"),
+        "PYP": ("G1-G2", "G3-G5"),
+        "KG": ("KG",),
+        "EY": ("KG",),
+        "YA": ("G9-G10", "G11-G12"),
+        "J": ("G3-G5", "G6-G8"),
+        "JUV": ("G3-G5", "G6-G8"),
+    }
+    interest_levels = list(level_prefixes.get(prefix, ()))
     tags: list[str] = []
     fiction_type: str | None = None
     book_format: str | None = None
-
-    def _add_tags(*items: str) -> None:
-        for item in items:
-            if item not in tags:
-                tags.append(item)
-
-    def _add_levels(*items: str) -> None:
-        for item in items:
-            if item not in interest_levels:
-                interest_levels.append(item)
-
-    # 1) 校本/IB 学段与载体前缀
-    if prefix in ("DP", "IBDP"):
-        _add_levels("G11-G12")
-    elif prefix == "MYP":
-        _add_levels("G6-G8", "G9-G10")
-    elif prefix == "PYP":
-        _add_levels("G1-G2", "G3-G5")
-    elif prefix in ("KG", "EY"):
-        _add_levels("KG")
-    elif prefix == "YA":
-        _add_levels("G9-G10", "G11-G12")
-    elif prefix in ("J", "JUV"):
-        _add_levels("G3-G5", "G6-G8")
+    hint: str | None = None
 
     if prefix in ("F", "FIC", "FICTION"):
         fiction_type = "虚构"
         book_format = "纯文字小说"
+        hint = "虚构小说"
     elif prefix in ("GN", "GRAPHIC"):
         book_format = "图像小说/漫画"
-        _add_tags("视觉图像叙事")
+        hint = "图像小说/漫画"
     elif prefix in ("E", "PB", "PIC", "EASY"):
         book_format = "图画书"
-        _add_levels("KG", "G1-G2")
+        for lvl in ("KG", "G1-G2"):
+            if lvl not in interest_levels:
+                interest_levels.append(lvl)
     elif prefix in ("B", "BIO", "BIOGRAPHY") and len(tokens) > 1:
         fiction_type = "非虚构"
-        _add_tags("人物传记")
+        tags.append("传记")
+        hint = "传记"
 
-    # 2) 中图法（CLC）分类号解析：如 B82-49/4, O1-49/64, I216.2/6, K296.3/1:2, TP18/3
+    # 中图法（CLC）：如 B82-49/4, O1-49/64, I216.2/6, K296.3/1:2, TP18/3
     clc_match = _CLC_RE.match(prefix)
     if clc_match:
-        clc_letter = clc_match.group(1)
-        clc_num = clc_match.group(2)
-        clc_code = f"{clc_letter}{clc_num}"
-
-        if clc_letter == "B":
+        letter, num = clc_match.group(1), clc_match.group(2)
+        code = f"{letter}{num}"
+        if letter == "B":
             fiction_type = fiction_type or "非虚构"
-            if clc_num.startswith("82"):
-                _add_tags("哲学思辨", "哲学", "TOK:知识与伦理", "坚持原则")
-            elif clc_num.startswith("84"):
-                _add_tags("心理与社交", "心理学")
+            if num.startswith("82"):
+                tags.extend(("哲学", "伦理"))
+            elif num.startswith("84"):
+                tags.append("心理学")
             else:
-                _add_tags("哲学思辨", "哲学")
-        elif clc_letter in ("C", "D"):
+                tags.append("哲学")
+        elif letter in ("C", "D"):
             fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "公平与发展")
-            if clc_letter == "D":
-                _add_tags("TOK:知识与政治")
-        elif clc_letter == "F":
+            tags.append("政治" if letter == "D" else "社会")
+        elif letter == "F":
             fiction_type = fiction_type or "非虚构"
-            _add_tags("商业与管理", "经济与商业")
-        elif clc_letter == "G" and clc_num.startswith("8"):
+            tags.append("经济")
+        elif letter == "G" and num.startswith("8"):
             fiction_type = fiction_type or "非虚构"
-            _add_tags("运动健康")
-        elif clc_letter == "H":
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("语言习得")
-        elif clc_letter == "I":
-            _add_tags("现实与经典文学", "语言与文学", "个人与文化表达")
-            if clc_num.startswith("28"):
-                _add_tags("校园与成长")
-            elif clc_num.startswith(("21", "24", "25", "26", "27")):
-                _add_tags("中国现当代视角")
-            if clc_num.startswith(("22", "23")):
+            tags.append("运动")
+        elif letter == "I":
+            tags.append("经典文学")
+            if num.startswith(("22", "23")):
                 book_format = book_format or "诗歌/戏剧集"
-        elif clc_letter == "J":
+        elif letter == "J":
             fiction_type = fiction_type or "非虚构"
-            _add_tags("艺术审美", "视觉艺术", "个人与文化表达")
-            if clc_num.startswith("2"):
-                _add_tags("图像小说/漫画")
-        elif clc_letter == "K":
+            tags.append("艺术")
+            if num.startswith("2"):
+                book_format = book_format or "图像小说/漫画"
+        elif letter == "K":
             fiction_type = fiction_type or "非虚构"
-            if clc_num.startswith("8"):
-                _add_tags("人物传记", "历史人文")
-            elif clc_num.startswith(("29", "9")):
-                _add_tags("历史人文", "天文地理", "中华传统文化")
+            if num.startswith("8"):
+                tags.append("传记")
+            elif num.startswith(("29", "9")):
+                tags.append("地域文化")
             else:
-                _add_tags("历史人文", "历史", "时空定位")
-        elif clc_letter == "N":
+                tags.append("历史")
+        elif letter == "N":
             fiction_type = fiction_type or "非虚构"
             book_format = book_format or "科普百科图鉴"
-            _add_tags("世界如何运作")
-        elif clc_letter == "O":
+            tags.append("科普")
+        elif letter == "O":
             fiction_type = fiction_type or "非虚构"
-            if clc_num.startswith("1"):
-                _add_tags("数学", "TOK:数学", "逻辑推演与论证", "勤于思考")
-            elif clc_num.startswith(("3", "4")):
-                _add_tags("物理", "世界如何运作", "TOK:自然科学")
-            elif clc_num.startswith("6"):
-                _add_tags("化学", "世界如何运作")
-        elif clc_letter == "P":
+            if num.startswith("1"):
+                tags.append("数学")
+            elif num.startswith(("3", "4")):
+                tags.append("物理")
+            elif num.startswith("6"):
+                tags.append("化学")
+        elif letter == "P":
             fiction_type = fiction_type or "非虚构"
-            _add_tags("天文地理", "世界如何运作")
-        elif clc_letter == "Q":
+            tags.append("天文" if num.startswith("1") else "地理")
+        elif letter in ("Q", "S", "X"):
             fiction_type = fiction_type or "非虚构"
-            _add_tags("生命科学", "生物")
-        elif clc_letter == "R":
+            tags.append("生物" if letter == "Q" else "生态")
+        elif letter == "R":
             fiction_type = fiction_type or "非虚构"
-            _add_tags("生命科学", "运动健康")
-        elif clc_letter in ("S", "X"):
+            tags.append("健康")
+        elif letter == "TP":
             fiction_type = fiction_type or "非虚构"
-            _add_tags("生命科学", "环境系统与社会", "共享地球")
-        elif clc_letter == "TP":
+            tags.append("计算机")
+            if num.startswith("18"):
+                tags.append("人工智能")
+        elif letter.startswith("T"):
             fiction_type = fiction_type or "非虚构"
-            _add_tags("工程与编程", "计算机科学", "科学与技术创新")
-            if clc_num.startswith("18"):
-                _add_tags("人工智能", "TOK:知识与技术")
-        elif clc_letter.startswith("T"):
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("工程与编程", "科学与技术创新")
+            tags.append("工程")
 
-        if "-49" in upper:
-            _add_tags("学科科普入门")
-        _ = clc_code
-
+        if tags:
+            hint = f"CLC {code} {'/'.join(tags)}"
         return CallNumberCues(
             interest_levels=tuple(interest_levels),
             fiction_type=fiction_type,
             book_format=book_format,
-            tags=tuple(tags),
+            classification_hint=hint,
+            tags=tuple(dict.fromkeys(tags)),
         )
 
-    # 3) 杜威十进制（DDC）分类号解析：如 006.3 MCP, OBI 330 HAR, DP 320.94 WRI, 741.5 USC
+    # 杜威十进制（DDC）：如 006.3 MCP, OBI 330 HAR, DP 320.94 WRI, 741.5 USC
     ddc_match = _DDC_RE.search(upper)
     if ddc_match:
         ddc_int = int(ddc_match.group(1))
@@ -1095,98 +1080,96 @@ def parse_call_number_cues(call_number: str) -> CallNumberCues:
 
         if 4 <= ddc_int <= 6:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("工程与编程", "计算机科学", "科学与技术创新")
+            tags.append("计算机")
             if ddc_full.startswith("006.3"):
-                _add_tags("人工智能", "TOK:知识与技术")
-        elif 100 <= ddc_int <= 149 or 160 <= ddc_int <= 199:
+                tags.append("人工智能")
+        elif 170 <= ddc_int <= 179:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("哲学思辨", "哲学")
-            if 170 <= ddc_int <= 179:
-                _add_tags("TOK:知识与伦理", "坚持原则")
+            tags.extend(("哲学", "伦理"))
+        elif 100 <= ddc_int <= 149 or 160 <= ddc_int <= 299:
+            fiction_type = fiction_type or "非虚构"
+            tags.append("哲学")
         elif 150 <= ddc_int <= 159:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("心理与社交", "心理学")
-        elif 200 <= ddc_int <= 299:
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "哲学思辨")
-        elif 300 <= ddc_int <= 309:
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "TOK:人文科学")
+            tags.append("心理学")
         elif 320 <= ddc_int <= 329:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "公平与发展", "TOK:知识与政治")
-        elif 330 <= ddc_int <= 339 or 380 <= ddc_int <= 389 or 650 <= ddc_int <= 659:
+            tags.append("政治")
+        elif 300 <= ddc_int <= 319 or 340 <= ddc_int <= 369:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("商业与管理", "经济与商业")
-        elif 340 <= ddc_int <= 369:
+            tags.append("社会")
+        elif 330 <= ddc_int <= 339 or 380 <= ddc_int <= 389:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "公平与发展")
+            tags.append("经济")
+        elif 650 <= ddc_int <= 659:
+            fiction_type = fiction_type or "非虚构"
+            tags.append("商业")
         elif ddc_int == 398:
             fiction_type = fiction_type or "虚构"
-            _add_tags("神话与民间传说")
-        elif 400 <= ddc_int <= 499:
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("语言习得", "TOK:知识与语言")
+            tags.append("民间传说")
         elif 500 <= ddc_int <= 509:
             fiction_type = fiction_type or "非虚构"
             book_format = book_format or "科普百科图鉴"
-            _add_tags("世界如何运作", "TOK:自然科学")
+            tags.append("科普")
         elif 510 <= ddc_int <= 519:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("数学", "TOK:数学", "逻辑推演与论证")
-        elif 520 <= ddc_int <= 529 or 550 <= ddc_int <= 559:
+            tags.append("数学")
+        elif 520 <= ddc_int <= 529:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("天文地理", "世界如何运作")
+            tags.append("天文")
         elif 530 <= ddc_int <= 539:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("物理", "世界如何运作", "TOK:自然科学")
+            tags.append("物理")
         elif 540 <= ddc_int <= 549:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("化学", "世界如何运作")
+            tags.append("化学")
+        elif 550 <= ddc_int <= 559:
+            fiction_type = fiction_type or "非虚构"
+            tags.append("地理")
         elif 560 <= ddc_int <= 599:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("生命科学", "生物", "共享地球")
+            tags.append("生物")
         elif 600 <= ddc_int <= 609 or 620 <= ddc_int <= 629:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("工程与编程", "科学与技术创新")
+            tags.append("工程")
         elif 610 <= ddc_int <= 619:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("生命科学", "运动健康")
-        elif 700 <= ddc_int <= 779:
+            tags.append("健康")
+        elif 700 <= ddc_int <= 792:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("艺术审美", "视觉艺术", "个人与文化表达")
+            tags.append("艺术")
             if ddc_full.startswith("741.5"):
                 book_format = book_format or "图像小说/漫画"
-                _add_tags("视觉图像叙事")
-        elif 780 <= ddc_int <= 792:
-            fiction_type = fiction_type or "非虚构"
-            _add_tags("艺术审美", "戏剧与电影", "个人与文化表达")
         elif 793 <= ddc_int <= 799:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("运动健康")
+            tags.append("运动")
         elif 800 <= ddc_int <= 899:
-            _add_tags("现实与经典文学", "语言与文学")
+            tags.append("经典文学")
             if ddc_int in (811, 821, 831, 841):
                 book_format = book_format or "诗歌/戏剧集"
         elif 910 <= ddc_int <= 919:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("天文地理", "历史人文")
+            tags.append("地理")
         elif 920 <= ddc_int <= 929:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("人物传记", "历史人文")
+            tags.append("传记")
         elif 900 <= ddc_int <= 909 or 930 <= ddc_int <= 999:
             fiction_type = fiction_type or "非虚构"
-            _add_tags("历史人文", "历史", "时空定位")
+            tags.append("历史")
+
+        if tags:
+            hint = f"DDC {ddc_full} {'/'.join(tags)}"
     elif prefix in ("DP", "IBDP") and len(tokens) >= 2:
-        # 例如 "DP HUX"（无 DDC 分类号的 DP 文学排架号）
         fiction_type = fiction_type or "虚构"
-        _add_tags("现实与经典文学", "语言与文学")
+        tags.append("经典文学")
+        hint = "DP 经典文学"
 
     return CallNumberCues(
         interest_levels=tuple(interest_levels),
         fiction_type=fiction_type,
         book_format=book_format,
-        tags=tuple(tags),
+        classification_hint=hint,
+        tags=tuple(dict.fromkeys(tags)),
     )
 
 
@@ -1294,11 +1277,10 @@ def _tag_single_row(
     *,
     max_tags: int,
     min_score: float,
-    tag_format: str,
-    separator: str,
     metadata_fetcher: BookMetadataHarness | BookMetadataFetcher,
     require_online_description: bool = False,
-) -> ExcelBookTagEntry | None:
+    include_ib_mapping: bool = False,
+) -> tuple[Book, dict[str, float], ExcelBookTagEntry] | None:
     def _cell(field_name: str) -> str:
         col_idx = col_map.get(field_name)
         return row.cells.get(col_idx, "").strip() if col_idx is not None else ""
@@ -1322,11 +1304,9 @@ def _tag_single_row(
     raw_advisory = _cell("advisory")
     raw_existing_tags = _cell("existing_tags")
 
-    # 跳过整行无核心图书信息的空行
     if not any((title, author, reference_description, call_number, isbn)):
         return None
 
-    # 强制访问线上图书数据库获取书籍简介；Excel 中的行字段仅作为参考信息
     description = reference_description
     description_source: str | None = None
     diagnostic_summary = ""
@@ -1365,12 +1345,8 @@ def _tag_single_row(
 
     call_cues = parse_call_number_cues(call_number)
     subloc_levels = parse_sublocation_cues(sublocation)
-
-    # 学段优先级：显式学段列 > 索书号学段前缀（如 DP） > 馆藏地（如 中学书库 / Secondary Library）
     interest_levels = explicit_levels or list(call_cues.interest_levels) or subloc_levels
-
     advisory = tagger.normalize_tag(raw_advisory) if raw_advisory else "全龄安全"
-    explicit_format = call_cues.book_format
 
     book = Book(
         id=barcode or f"excel_row_{row.row_number}",
@@ -1386,7 +1362,7 @@ def _tag_single_row(
             content_advisory=advisory,
         ),
         format_info=FormatEffortProfile(
-            book_format=explicit_format or "纯文字小说",
+            book_format=call_cues.book_format or "纯文字小说",
             page_count=pages,
         ),
         subjects=SubjectTopicProfile(
@@ -1394,12 +1370,11 @@ def _tag_single_row(
         ),
     )
 
-    inferred_format = explicit_format
-
     if raw_existing_tags:
         tagger.add_tags(book, _split_multi_values(raw_existing_tags))
 
-    if call_cues.tags:
+    # LLM 模式下分类号仅作提示传入 prompt，不预先占坑；离线模式或无有效结果时作为兜底
+    if not tagger.uses_llm and call_cues.tags:
         tagger.add_tags(book, call_cues.tags)
 
     suggestions = tagger.auto_tag_book(
@@ -1407,36 +1382,19 @@ def _tag_single_row(
         corpus=corpus,
         max_tags=max_tags,
         min_score=min_score,
+        classification_hint=call_cues.classification_hint if tagger.uses_llm else None,
+        include_ib=include_ib_mapping,
     )
-    for s in suggestions:
-        if s.dimension == "format_info" and s.subdimension == "book_format":
-            inferred_format = s.tag
+    if tagger.uses_llm and not book.keyword_tags() and call_cues.tags:
+        tagger.add_tags(book, call_cues.tags)
 
+    open_scores = {
+        strip_bilingual_suffix(s.tag).lower(): s.score
+        for s in suggestions
+        if s.subdimension == "micro_topics"
+    }
     needs_review = any(s.needs_review for s in suggestions)
-
-    # 汇总用于输出到 Excel 标签列的精简双语标签
-    ordered_tags = tagger.normalize_tags(
-        [
-            *book.all_tags(include_metadata_badges=False),
-            *([inferred_format] if inferred_format else []),
-            *([book.subjects.fiction_type] if book.subjects.fiction_type else []),
-            *book.readability.interest_levels,
-            *(
-                [book.readability.content_advisory]
-                if book.readability.content_advisory != "全龄安全"
-                else []
-            ),
-        ]
-    )
-    capped_tags = [
-        format_bilingual_tag(t) for t in ordered_tags[: max(max_tags, 1)]
-    ]
-    formatted = _format_tags_for_cell(
-        book,
-        capped_tags,
-        tag_format=tag_format,
-        separator=separator,
-    )
+    ib_tags = tuple(format_bilingual_tag(t) for t in book.ib_mapping_tags()) if include_ib_mapping else ()
 
     audit_record: dict[str, Any] | None = None
     if trace is not None:
@@ -1445,24 +1403,92 @@ def _tag_single_row(
             "title": book.title,
             "author": book.author,
             "isbn": isbn,
-            "tags": list(capped_tags),
+            "tags": [],
             "needs_review": needs_review,
             **trace.to_audit_dict(),
         }
 
-    return ExcelBookTagEntry(
+    placeholder = ExcelBookTagEntry(
         row_number=row.row_number,
         title=book.title,
         author=book.author,
-        tags=tuple(capped_tags),
-        formatted_tags=formatted,
+        tags=(),
+        formatted_tags="",
         needs_review=needs_review,
         description=description,
         description_source=description_source,
         online_lookup_attempted=True,
         diagnostic_summary=diagnostic_summary,
         audit_record=audit_record,
+        ib_tags=ib_tags,
     )
+    return book, open_scores, placeholder
+
+
+def _finalize_batch_entries(
+    raw_items: list[tuple[Book, dict[str, float], ExcelBookTagEntry]],
+    tagger: BookTagger,
+    *,
+    max_tags: int,
+    tag_format: str,
+    separator: str,
+) -> list[ExcelBookTagEntry]:
+    """语料级轻量后处理：剔除批量中低置信度的孤立开放词，折叠冗余并格式化双语关键词列。"""
+    controlled_set = set(ALL_GENRES)
+    open_freq: dict[str, int] = {}
+    for book, _, _ in raw_items:
+        for topic in book.subjects.micro_topics:
+            key = strip_bilingual_suffix(topic).lower()
+            open_freq[key] = open_freq.get(key, 0) + 1
+
+    multi_row = len(raw_items) >= 2
+    finalized: list[ExcelBookTagEntry] = []
+    for book, open_scores, stub in raw_items:
+        has_controlled = any(g in controlled_set for g in book.subjects.genres)
+        if multi_row and has_controlled and book.subjects.micro_topics:
+            kept_topics: list[str] = []
+            for topic in book.subjects.micro_topics:
+                base = strip_bilingual_suffix(topic)
+                key = base.lower()
+                score = open_scores.get(key, 1.0)
+                if open_freq.get(key, 0) == 1 and base not in TAG_EN and score < 0.85:
+                    continue
+                kept_topics.append(topic)
+            book.subjects.micro_topics = kept_topics
+
+        tag_limit = min(max(max_tags, 1), MAX_BOOK_TAGS)
+        raw_keywords = tagger.fold_tags(book.keyword_tags(), max_tags=tag_limit)
+        if not raw_keywords and book.subjects.fiction_type:
+            raw_keywords = [book.subjects.fiction_type]
+        capped_tags = tuple(format_bilingual_tag(t) for t in raw_keywords[:tag_limit])
+        formatted = _format_tags_for_cell(
+            book,
+            capped_tags,
+            tag_format=tag_format,
+            separator=separator,
+        )
+        audit_record = (
+            {**stub.audit_record, "tags": list(capped_tags)}
+            if stub.audit_record is not None
+            else None
+        )
+        finalized.append(
+            ExcelBookTagEntry(
+                row_number=stub.row_number,
+                title=stub.title,
+                author=stub.author,
+                tags=capped_tags,
+                formatted_tags=formatted,
+                needs_review=stub.needs_review,
+                description=stub.description,
+                description_source=stub.description_source,
+                online_lookup_attempted=stub.online_lookup_attempted,
+                diagnostic_summary=stub.diagnostic_summary,
+                audit_record=audit_record,
+                ib_tags=stub.ib_tags,
+            )
+        )
+    return finalized
 
 
 def tag_excel_books(
@@ -1473,7 +1499,7 @@ def tag_excel_books(
     tag_column: str = "标签",
     separator: str = ", ",
     tag_format: str = "flat",
-    max_tags: int = 8,
+    max_tags: int = 5,
     min_score: float = 0.25,
     corpus: list[Book] | None = None,
     tagger: BookTagger | None = None,
@@ -1488,15 +1514,11 @@ def tag_excel_books(
     google_api_key: str | None = None,
     write_description_column: str | bool = False,
     require_online_description: bool = False,
+    include_ib_mapping: bool = False,
+    ib_column: str = "IB课程映射",
     audit_log_path: str | Path | None = None,
 ) -> ExcelTaggingResult:
-    """读取参考 Excel 表格，强制通过 Pydantic AI Harness 访问线上图书数据库提取简介并打标，输出新 Excel。
-
-    - 若未传入 ``input_path``，自动从 ``data/`` 目录定位原始参考 Excel（.xlsx）表格；
-    - 默认使用基于 ``pydantic-ai`` + ``pydantic-ai-harness`` 的 ``BookMetadataHarness`` 强制提取线上简介；
-    - 默认仅将 Excel 表格本身与线上简介作为打标依据（``corpus=None``，不依赖本地 ``library.json`` 或缓存文件）；
-    - 若设置 ``write_description_column=True`` 或自定义列名，还会将线上提取的简介同步回写到输出 Excel。
-    """
+    """读取参考 Excel 表格，强制通过 Pydantic AI Harness 访问线上图书数据库提取简介并打标，输出新 Excel。"""
     if not fetch_description:
         raise ValueError("程序已设置为强制通过线上数据库访问书籍简介，不允许关闭 fetch_description。")
 
@@ -1533,33 +1555,36 @@ def tag_excel_books(
         )
         active_fetcher = owned_fetcher
 
-    entries: list[ExcelBookTagEntry] = []
-    row_values: dict[int, str] = {}
-    desc_values: dict[int, str] = {}
-
+    raw_items: list[tuple[Book, dict[str, float], ExcelBookTagEntry]] = []
     try:
         for row in sheet_data.rows:
-            entry = _tag_single_row(
+            item = _tag_single_row(
                 row=row,
                 col_map=col_map,
                 tagger=active_tagger,
                 corpus=corpus,
                 max_tags=max_tags,
                 min_score=min_score,
-                tag_format=tag_format,
-                separator=separator,
                 metadata_fetcher=active_fetcher,
                 require_online_description=require_online_description,
+                include_ib_mapping=include_ib_mapping,
             )
-            if entry is None:
-                continue
-            entries.append(entry)
-            row_values[entry.row_number] = entry.formatted_tags
-            if entry.description:
-                desc_values[entry.row_number] = entry.description
+            if item is not None:
+                raw_items.append(item)
     finally:
         if owned_fetcher is not None:
             owned_fetcher.close()
+
+    entries = _finalize_batch_entries(
+        raw_items,
+        active_tagger,
+        max_tags=max_tags,
+        tag_format=tag_format,
+        separator=separator,
+    )
+    row_values = {e.row_number: e.formatted_tags for e in entries}
+    desc_values = {e.row_number: e.description for e in entries if e.description}
+    ib_values = {e.row_number: separator.join(e.ib_tags) for e in entries}
 
     desc_col_header: str | None = None
     if isinstance(write_description_column, str):
@@ -1570,7 +1595,12 @@ def tag_excel_books(
     columns_to_write: list[tuple[str, dict[int, str], float]] = []
     if desc_col_header:
         columns_to_write.append((desc_col_header, desc_values, 60.0))
+    tag_col_pos = len(columns_to_write)
     columns_to_write.append((tag_column, row_values, 48.0))
+    ib_col_pos: int | None = None
+    if include_ib_mapping:
+        ib_col_pos = len(columns_to_write)
+        columns_to_write.append((ib_column, ib_values, 40.0))
 
     written_sheet, written_cols = write_xlsx_with_added_columns(
         input_path=src,
@@ -1581,12 +1611,9 @@ def tag_excel_books(
         overwrite_existing_column=overwrite_existing_column,
     )
 
-    desc_col_letter: str | None = None
-    if desc_col_header:
-        _, desc_col_letter = written_cols[0]
-        col_idx, col_letter = written_cols[1]
-    else:
-        col_idx, col_letter = written_cols[0]
+    desc_col_letter = written_cols[0][1] if desc_col_header else None
+    col_idx, col_letter = written_cols[tag_col_pos]
+    ib_col_letter = written_cols[ib_col_pos][1] if ib_col_pos is not None else None
 
     enriched_rows = sum(1 for e in entries if e.description_source is not None)
 
@@ -1645,5 +1672,7 @@ def tag_excel_books(
         enriched_rows=enriched_rows,
         description_column=desc_col_header,
         description_column_letter=desc_col_letter,
+        ib_column=ib_column if include_ib_mapping else None,
+        ib_column_letter=ib_col_letter,
         audit_log_path=written_audit_path,
     )

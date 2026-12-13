@@ -1,4 +1,4 @@
-"""内置 IB K-12 全学段双语馆藏示例（覆盖 KG / PYP / MYP / DP）、读者分级画像与协同评分。"""
+"""内置全学段双语馆藏示例（覆盖 KG ~ G12）、读者分级画像与协同评分。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def create_sample_books() -> list[Book]:
             year=1969,
             language="中英双语",
             description="一条饥饿的小毛毛虫从星期一吃到星期日，最终结茧蜕变为美丽蝴蝶的经典拼贴图画书，自然融合生命周期、数字与星期认知。",
-            tags=["图画书", "生命科学", "温暖治愈", "大声朗读(Read-Aloud)"],
+            tags=["图画书", "生物", "温暖治愈", "大声朗读(Read-Aloud)"],
             readability=ReadabilityProfile(
                 interest_levels=["KG", "G1-G2"],
                 lexile="AD460L",
@@ -47,7 +47,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["动物小说", "生命科学"],
+                genres=["动物故事", "生物"],
                 micro_topics=["昆虫生命周期", "健康饮食启蒙", "星期与计数"],
             ),
             experience=ExperienceProfile(
@@ -90,7 +90,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["神话与民间传说"],
+                genres=["民间传说"],
                 micro_topics=["分享与合作", "社区共建", "东方禅意故事"],
             ),
             experience=ExperienceProfile(
@@ -111,7 +111,7 @@ def create_sample_books() -> list[Book]:
             year=1992,
             language="英文原版",
             description="兄妹 Jack 与 Annie 偶然发现树林里的魔法树屋，翻开图鉴穿越回白垩纪恐龙谷，在霸王龙危机中合作解谜重返现代。",
-            tags=["奇幻魔法", "天文地理", "桥梁书", "EAL分级阅读"],
+            tags=["奇幻", "天文", "桥梁书", "EAL分级阅读"],
             readability=ReadabilityProfile(
                 interest_levels=["G1-G2", "G3-G5"],
                 lexile="510L",
@@ -137,7 +137,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["奇幻魔法", "天文地理"],
+                genres=["奇幻", "天文"],
                 micro_topics=["恐龙时代", "时空穿越历险", "兄妹协作"],
             ),
             experience=ExperienceProfile(
@@ -158,7 +158,7 @@ def create_sample_books() -> list[Book]:
             year=1952,
             language="中文简体",
             description="谷仓蜘蛛夏洛在网中织出赞美文字拯救面临屠宰命运的小猪威尔伯，在四季更替中诠释跨越物种的真挚友谊与生命生死告别。",
-            tags=["动物小说", "温暖治愈", "纽伯瑞奖(Newbery)", "SEL社交情感支持"],
+            tags=["动物故事", "温暖治愈", "纽伯瑞奖(Newbery)", "SEL社交情感支持"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5"],
                 zh_level="青少版",
@@ -179,7 +179,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["动物小说", "现实与经典文学"],
+                genres=["动物故事", "经典文学"],
                 micro_topics=["生命教育与告别", "真挚友谊", "农场生态"],
             ),
             experience=ExperienceProfile(
@@ -200,7 +200,7 @@ def create_sample_books() -> list[Book]:
             year=2012,
             language="英文原版",
             description="天生面部畸形的男孩 Auggie 首次告别家庭教育步入五年级校园，通过多位同学与家人的视角讲述偏见消融、善意选择与自我接纳。",
-            tags=["校园与成长", "SEL社交情感支持", "多视角叙事", "懂得关爱"],
+            tags=["校园", "成长", "SEL社交情感支持", "多视角叙事", "懂得关爱"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 lexile="790L",
@@ -224,7 +224,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["校园与成长"],
+                genres=["校园", "成长"],
                 micro_topics=["同伴接纳与反霸凌", "外貌差异与同理心", "选择善良"],
             ),
             experience=ExperienceProfile(
@@ -245,7 +245,7 @@ def create_sample_books() -> list[Book]:
             year=2007,
             language="英文原版",
             description="初中生 Greg Heffley 用涂鸦漫画加手写日记记录校园糗事、兄弟斗嘴与青春期社交烦恼，风趣幽默毫无阅读压力。",
-            tags=["幽默搞笑", "图像小说/漫画", "轻松爆笑", "日记/书信体"],
+            tags=["幽默", "图像小说/漫画", "轻松爆笑", "日记/书信体"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 lexile="950L",
@@ -270,7 +270,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["幽默搞笑", "校园与成长"],
+                genres=["幽默", "校园", "成长"],
                 micro_topics=["初中日常生活", "幽默涂鸦日记"],
             ),
             experience=ExperienceProfile(
@@ -290,7 +290,7 @@ def create_sample_books() -> list[Book]:
             year=2016,
             language="中文简体",
             description="跟随可爱的猛犸象向导，用诙谐细腻的剖面插图拆解杠杆、齿轮、电磁、光学到计算机芯片的物理与工程学底层原理。",
-            tags=["工程与编程", "科普百科图鉴", "世界如何运作", "UOI探究核心书目"],
+            tags=["工程", "科普百科图鉴", "世界如何运作", "UOI探究核心书目"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 zh_level="通用普及",
@@ -312,7 +312,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["工程与编程", "天文地理"],
+                genres=["工程", "物理"],
                 micro_topics=["机械与物理原理", "数字芯片运作", "科学图解"],
             ),
             experience=ExperienceProfile(
@@ -334,7 +334,7 @@ def create_sample_books() -> list[Book]:
             year=2024,
             language="中英双语",
             description="追踪一只一次性塑料瓶从城市河道漂入太平洋垃圾带的旅程，结合海洋生物解剖实证与循环经济方案支撑小学高段超学科探究。",
-            tags=["生命科学", "共享地球", "海洋生态与塑料污染", "沧海遗珠"],
+            tags=["生物", "共享地球", "海洋生态与塑料污染", "沧海遗珠"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 lexile="760L",
@@ -346,7 +346,7 @@ def create_sample_books() -> list[Book]:
                 pyp_themes=["共享地球"],
                 pyp_concepts=["责任", "原因", "联系"],
                 myp_global_contexts=["全球化与可持续发展"],
-                dp_subjects=["环境系统与社会"],
+                dp_subjects=["环境系统"],
                 learner_profile=["懂得关爱", "坚持原则", "探究者"],
                 atl_skills=["研究技能", "思考技能"],
                 cultural_perspectives=["全球多元视野"],
@@ -359,7 +359,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["生命科学", "天文地理"],
+                genres=["生物", "地理"],
                 micro_topics=["海洋生态与塑料污染", "微塑料循环", "可持续发展行动"],
             ),
             experience=ExperienceProfile(
@@ -380,7 +380,7 @@ def create_sample_books() -> list[Book]:
             year=1997,
             language="英文原版",
             description="十一岁孤儿 Harry Potter 收到霍格沃茨魔法学校录取通知书，结识挚友 Ron 与 Hermione，揭开魔法石背后的勇气与守护之谜。",
-            tags=["奇幻魔法", "快节奏强情节", "校园与成长", "IB经典书单"],
+            tags=["奇幻", "快节奏强情节", "校园", "成长", "IB经典书单"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 lexile="880L",
@@ -405,7 +405,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["奇幻魔法", "校园与成长"],
+                genres=["奇幻", "校园", "成长"],
                 micro_topics=["魔法学院冒险", "同伴勇气", "善恶抉择"],
             ),
             experience=ExperienceProfile(
@@ -426,7 +426,7 @@ def create_sample_books() -> list[Book]:
             year=1998,
             language="英文原版",
             description="重返霍格沃茨二年级的 Harry 听见墙壁里的诡异低语，尘封五十年的密室被再度开启，三人组追查神秘日记背后的血统偏见与真相。",
-            tags=["奇幻魔法", "推理悬疑", "快节奏强情节"],
+            tags=["奇幻", "推理", "快节奏强情节"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8"],
                 lexile="940L",
@@ -450,7 +450,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["奇幻魔法", "推理悬疑", "校园与成长"],
+                genres=["奇幻", "推理", "校园", "成长"],
                 micro_topics=["魔法学院冒险", "消除血统偏见", "校园解谜"],
             ),
             experience=ExperienceProfile(
@@ -471,7 +471,7 @@ def create_sample_books() -> list[Book]:
             year=2003,
             language="英文原版",
             description="黑魔王归来的真相遭魔法部掩盖，五年级少年 Harry 在孤立与舆论压力下组建邓布利多军，直面制度僵化与成长的沉重代价。",
-            tags=["奇幻魔法", "校园与成长", "热血燃向"],
+            tags=["奇幻", "校园", "成长", "热血燃向"],
             readability=ReadabilityProfile(
                 interest_levels=["G6-G8", "G9-G10"],
                 lexile="950L",
@@ -495,7 +495,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["奇幻魔法", "校园与成长"],
+                genres=["奇幻", "校园", "成长"],
                 micro_topics=["青年领导力", "信息真实与权力监督"],
             ),
             experience=ExperienceProfile(
@@ -515,7 +515,7 @@ def create_sample_books() -> list[Book]:
             year=2016,
             language="英文原版",
             description="背负家庭创伤的七年级少年 Castle 凭借惊人爆发力加入青少年田径队，在教练引导下学会与愤怒和解，跑向全新人生赛道。",
-            tags=["校园与成长", "运动健康", "Hi-Lo(高兴趣低难度)", "SEL社交情感支持"],
+            tags=["校园", "成长", "运动", "Hi-Lo(高兴趣低难度)", "SEL社交情感支持"],
             readability=ReadabilityProfile(
                 interest_levels=["G6-G8", "G9-G10"],
                 lexile="HL620L",
@@ -540,7 +540,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["校园与成长", "运动健康"],
+                genres=["校园", "成长", "运动"],
                 micro_topics=["短跑竞技", "情绪调节与创伤跨越", "导师引路"],
             ),
             experience=ExperienceProfile(
@@ -562,7 +562,7 @@ def create_sample_books() -> list[Book]:
             year=2019,
             language="英文原版",
             description="热爱绘画的七年级男孩 Jordan 转学进入精英私立中学，用幽默画笔记录跨文化校园适应、刻板印象化解与真实自我的寻找。",
-            tags=["图像小说/漫画", "校园与成长", "转学与新环境适应", "Hi-Lo(高兴趣低难度)"],
+            tags=["图像小说/漫画", "校园", "成长", "转学与新环境适应", "Hi-Lo(高兴趣低难度)"],
             readability=ReadabilityProfile(
                 interest_levels=["G6-G8"],
                 lexile="GN320L",
@@ -585,7 +585,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["校园与成长", "幽默搞笑", "艺术审美"],
+                genres=["校园", "成长", "幽默", "艺术"],
                 micro_topics=["转学与新环境适应", "多元文化包容", "漫画叙事"],
             ),
             experience=ExperienceProfile(
@@ -606,7 +606,7 @@ def create_sample_books() -> list[Book]:
             year=2011,
             language="中文简体",
             description="宇航员马克·沃特尼因沙尘暴被独自遗留在火星，凭借植物学、化学和工程学计算在绝境中种土豆自救，展现乐观极客精神与跨国救援。",
-            tags=["硬核科幻", "工程与编程", "火星探索与太空求生", "轻松爆笑"],
+            tags=["科幻", "工程", "火星探索与太空求生", "轻松爆笑"],
             readability=ReadabilityProfile(
                 interest_levels=["G6-G8", "G9-G10", "G11-G12"],
                 zh_level="通用普及",
@@ -628,7 +628,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["硬核科幻", "天文地理"],
+                genres=["科幻", "天文"],
                 micro_topics=["火星探索与太空求生", "植物学与化学应用", "跨学科问题解决"],
             ),
             experience=ExperienceProfile(
@@ -649,7 +649,7 @@ def create_sample_books() -> list[Book]:
             year=2008,
             language="中文简体",
             description="文化大革命期间军方探索外星文明的红岸工程意外向三体世界发出信号，在历史创伤与物理危机中拉开地球与三体文明的宇宙博弈序幕。",
-            tags=["硬核科幻", "雨果奖(Hugo)", "TOK:自然科学", "PRL规定作家"],
+            tags=["科幻", "雨果奖(Hugo)", "TOK:自然科学", "PRL规定作家"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 zh_level="成人原著",
@@ -657,7 +657,7 @@ def create_sample_books() -> list[Book]:
             ),
             ib=IBCurriculumProfile(
                 myp_global_contexts=["科学与技术创新", "时空定位"],
-                dp_subjects=["语言与文学", "物理"],
+                dp_subjects=["语言文学", "物理"],
                 tok_connections=["TOK:自然科学", "TOK:知识与伦理", "TOK:历史"],
                 dp_lang_a=["PRL规定作家", "长篇小说"],
                 learner_profile=["勤于思考", "探究者"],
@@ -674,7 +674,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["硬核科幻", "现实与经典文学"],
+                genres=["科幻", "经典文学"],
                 micro_topics=["地外文明接触", "天体物理三体问题", "科技伦理与人性审判"],
             ),
             experience=ExperienceProfile(
@@ -695,7 +695,7 @@ def create_sample_books() -> list[Book]:
             year=2008,
             language="中文简体",
             description="三体舰队封锁地球基础科学后，联合国启动面壁计划，社会学家罗辑从宇宙社会学公理推演出冷酷的黑暗森林威慑法则。",
-            tags=["硬核科幻", "太空歌剧", "TOK:人文科学", "深沉思辨"],
+            tags=["科幻", "TOK:人文科学", "深沉思辨"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 zh_level="成人原著",
@@ -703,7 +703,7 @@ def create_sample_books() -> list[Book]:
             ),
             ib=IBCurriculumProfile(
                 myp_global_contexts=["全球化与可持续发展", "科学与技术创新"],
-                dp_subjects=["语言与文学", "哲学"],
+                dp_subjects=["语言文学", "哲学"],
                 tok_connections=["TOK:人文科学", "TOK:知识与伦理"],
                 dp_lang_a=["PRL规定作家", "长篇小说"],
                 learner_profile=["勤于思考"],
@@ -720,7 +720,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["硬核科幻", "太空歌剧", "哲学思辨"],
+                genres=["科幻", "哲学"],
                 micro_topics=["宇宙社会学", "博弈论与战略威慑", "黑暗森林法则"],
             ),
             experience=ExperienceProfile(
@@ -740,7 +740,7 @@ def create_sample_books() -> list[Book]:
             year=1993,
             language="中文简体",
             description="普通农民徐福贵一生历经家道中落、战乱饥荒与至亲相继离世，却依然牵着老牛坚韧活着，书写时代洪流下生命的苦难与尊严。",
-            tags=["现实与经典文学", "PRL规定作家", "感人催泪", "中国现当代视角"],
+            tags=["经典文学", "PRL规定作家", "感人催泪", "中国现当代视角"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 zh_level="成人原著",
@@ -748,7 +748,7 @@ def create_sample_books() -> list[Book]:
             ),
             ib=IBCurriculumProfile(
                 myp_global_contexts=["时空定位", "个人与文化表达"],
-                dp_subjects=["语言与文学", "历史"],
+                dp_subjects=["语言文学", "历史"],
                 tok_connections=["TOK:历史", "TOK:艺术"],
                 dp_lang_a=["PRL规定作家", "长篇小说"],
                 learner_profile=["懂得关爱", "及时反思"],
@@ -762,7 +762,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["现实与经典文学", "历史小说"],
+                genres=["经典文学", "历史小说"],
                 micro_topics=["中国近现代社会变迁", "生命韧性与苦难哲学"],
             ),
             experience=ExperienceProfile(
@@ -783,7 +783,7 @@ def create_sample_books() -> list[Book]:
             year=2000,
             language="英文原版",
             description="作者以黑白版画风格的图像小说自传，回溯自己在伊朗伊斯兰革命与两伊战争动荡岁月中的少女成长、文化冲突与身份追寻。",
-            tags=["图像小说/漫画", "人物传记", "翻译作品", "中东与南亚视角"],
+            tags=["图像小说/漫画", "传记", "翻译作品", "中东与南亚视角"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 lexile="GN380L",
@@ -792,9 +792,9 @@ def create_sample_books() -> list[Book]:
             ),
             ib=IBCurriculumProfile(
                 myp_global_contexts=["个人与文化表达", "公平与发展", "时空定位"],
-                dp_subjects=["语言与文学", "历史", "视觉艺术"],
+                dp_subjects=["语言文学", "历史", "艺术"],
                 tok_connections=["TOK:历史", "TOK:知识与政治", "TOK:艺术"],
-                dp_lang_a=["PRL规定作家", "翻译作品", "散文与非虚构"],
+                dp_lang_a=["PRL规定作家", "翻译作品", "散文"],
                 learner_profile=["胸襟开阔", "坚持原则", "及时反思"],
                 cultural_perspectives=["中东与南亚视角", "欧美文化视角"],
             ),
@@ -806,7 +806,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["人物传记", "历史人文", "艺术审美"],
+                genres=["传记", "历史", "艺术"],
                 micro_topics=["战争与青少年记忆", "女性自主意识", "非虚构图像叙事"],
             ),
             experience=ExperienceProfile(
@@ -827,7 +827,7 @@ def create_sample_books() -> list[Book]:
             year=2011,
             language="中文简体",
             description="从认知革命、农业革命到科学革命，以跨学科宏大视角剖析智人如何凭借共同虚构故事、货币、帝国与科学重塑地球生态与文明。",
-            tags=["历史人文", "生命科学", "TOK:历史", "学术综述"],
+            tags=["历史", "生物", "TOK:历史", "学术综述"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 zh_level="通用普及",
@@ -836,7 +836,7 @@ def create_sample_books() -> list[Book]:
             ib=IBCurriculumProfile(
                 myp_global_contexts=["全球化与可持续发展", "时空定位"],
                 myp_projects=["IDU跨学科单元"],
-                dp_subjects=["历史", "生物", "经济与商业"],
+                dp_subjects=["历史", "生物", "经济"],
                 tok_connections=["TOK:历史", "TOK:人文科学", "TOK:知识与语言"],
                 ee_depth="学术综述",
                 learner_profile=["知识渊博", "勤于思考", "探究者"],
@@ -851,7 +851,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["历史人文", "生命科学", "哲学思辨"],
+                genres=["历史", "生物", "哲学"],
                 micro_topics=["人类演化史", "虚构共同体与货币起源", "跨学科大历史"],
             ),
             experience=ExperienceProfile(
@@ -872,7 +872,7 @@ def create_sample_books() -> list[Book]:
             year=2011,
             language="英文原版",
             description="诺贝尔经济学奖得主总结数十年实验心理学实证数据，揭示大脑快思考直觉系统1与慢思考理性系统2的认知偏差与决策机制。",
-            tags=["心理与社交", "商业与管理", "TOK:人文科学", "沧海遗珠"],
+            tags=["心理学", "经济", "TOK:人文科学", "沧海遗珠"],
             readability=ReadabilityProfile(
                 interest_levels=["G11-G12"],
                 lexile="1140L",
@@ -880,7 +880,7 @@ def create_sample_books() -> list[Book]:
                 content_advisory="全龄安全",
             ),
             ib=IBCurriculumProfile(
-                dp_subjects=["心理学", "经济与商业"],
+                dp_subjects=["心理学", "经济"],
                 tok_connections=["TOK:人文科学", "TOK:数学"],
                 ee_depth="一手史料/研究数据",
                 learner_profile=["勤于思考", "及时反思"],
@@ -895,7 +895,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["心理与社交", "商业与管理"],
+                genres=["心理学", "经济"],
                 micro_topics=["认知偏差与启发式", "行为经济学实验", "前景理论"],
             ),
             experience=ExperienceProfile(
@@ -916,7 +916,7 @@ def create_sample_books() -> list[Book]:
             year=1981,
             language="中文简体",
             description="以公元1587年平淡表象为历史横截面，透过万历皇帝、张居正、海瑞、戚继光与李贽的命运剖析明代文官制度与大历史观。",
-            tags=["历史人文", "人物传记", "TOK:历史", "中华传统文化"],
+            tags=["历史", "传记", "TOK:历史", "中华传统文化"],
             readability=ReadabilityProfile(
                 interest_levels=["G9-G10", "G11-G12"],
                 zh_level="通用普及",
@@ -939,7 +939,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["历史人文", "人物传记"],
+                genres=["历史", "传记"],
                 micro_topics=["明朝制度史", "大历史观方法论", "道德与行政法制冲突"],
             ),
             experience=ExperienceProfile(
@@ -960,14 +960,14 @@ def create_sample_books() -> list[Book]:
             year=1967,
             language="中文简体",
             description="布恩迪亚家族七代人在小镇马孔多的传奇兴衰，以瑰丽魔幻现实主义笔法浓缩拉丁美洲百年政治动荡、殖民记忆与文明孤独。",
-            tags=["现实与经典文学", "翻译作品", "拉美文化视角", "深沉思辨"],
+            tags=["经典文学", "翻译作品", "拉美文化视角", "深沉思辨"],
             readability=ReadabilityProfile(
                 interest_levels=["G11-G12"],
                 zh_level="成人原著",
                 content_advisory="高年级慎读",
             ),
             ib=IBCurriculumProfile(
-                dp_subjects=["语言与文学", "历史"],
+                dp_subjects=["语言文学", "历史"],
                 tok_connections=["TOK:艺术", "TOK:知识与语言"],
                 dp_lang_a=["PRL规定作家", "翻译作品", "长篇小说"],
                 learner_profile=["胸襟开阔", "知识渊博"],
@@ -981,7 +981,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="虚构",
-                genres=["现实与经典文学", "奇幻魔法"],
+                genres=["经典文学", "奇幻"],
                 micro_topics=["魔幻现实主义", "拉丁美洲百年史", "家族记忆与孤独"],
             ),
             experience=ExperienceProfile(
@@ -1001,7 +1001,7 @@ def create_sample_books() -> list[Book]:
             year=2025,
             language="中文简体",
             description="面向中学生的跨学科项目实战指南：从零编写 Python 数据分析与神经网络模型，结合真实案例探讨算法偏见、生成式AI版权与科技伦理。",
-            tags=["工程与编程", "Python", "人工智能", "人工智能伦理", "沧海遗珠"],
+            tags=["计算机", "Python", "人工智能", "人工智能伦理", "沧海遗珠"],
             readability=ReadabilityProfile(
                 interest_levels=["G6-G8", "G9-G10", "G11-G12"],
                 zh_level="青少版",
@@ -1010,7 +1010,7 @@ def create_sample_books() -> list[Book]:
             ib=IBCurriculumProfile(
                 myp_global_contexts=["科学与技术创新", "公平与发展"],
                 myp_projects=["个人设计(Personal Project)", "IDU跨学科单元"],
-                dp_subjects=["计算机科学", "哲学"],
+                dp_subjects=["计算机", "哲学"],
                 tok_connections=["TOK:知识与技术", "TOK:知识与伦理"],
                 ee_depth="研究方法论",
                 learner_profile=["探究者", "坚持原则", "勤于思考"],
@@ -1025,7 +1025,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["工程与编程", "哲学思辨"],
+                genres=["计算机", "哲学"],
                 micro_topics=["Python", "人工智能", "人工智能伦理", "算法偏见与公平"],
             ),
             experience=ExperienceProfile(
@@ -1046,7 +1046,7 @@ def create_sample_books() -> list[Book]:
             year=2016,
             language="英文原版",
             description="真实记录 NASA 四位非裔女数学家突破种族与性别偏见，依靠精密轨道计算助力人类首次载人航天飞行的励志传记青少版。",
-            tags=["人物传记", "天文地理", "女性科学家", "女性榜样主角"],
+            tags=["传记", "天文", "女性科学家", "女性榜样主角"],
             readability=ReadabilityProfile(
                 interest_levels=["G3-G5", "G6-G8", "G9-G10"],
                 lexile="820L",
@@ -1071,7 +1071,7 @@ def create_sample_books() -> list[Book]:
             ),
             subjects=SubjectTopicProfile(
                 fiction_type="非虚构",
-                genres=["人物传记", "天文地理", "历史人文"],
+                genres=["传记", "天文", "历史"],
                 micro_topics=["女性科学家", "NASA航天计算史", "性别与种族平权"],
             ),
             experience=ExperienceProfile(

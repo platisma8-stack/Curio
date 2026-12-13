@@ -612,22 +612,23 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
             self.assertEqual(result.description_column_letter, "D")
             self.assertEqual(result.column_letter, "E")
 
-            # 第 1 行因线上简介命中了「人工智能」「共享地球」等双语标签
+            # 第 1 行因线上简介命中了「人工智能」「计算机」「生态」等简洁双语标签
             row1 = result.entries[0]
             self.assertEqual(row1.description_source, "google_books")
             self.assertTrue(
                 {
                     "人工智能(Artificial Intelligence)",
-                    "共享地球(Sharing the Planet)",
-                    "计算机科学(Computer Science)",
+                    "计算机(Computer Science)",
+                    "生态(Ecology)",
                 }
                 & set(row1.tags),
                 f"期望线上简介触发对应标签，实际: {row1.tags}",
             )
-            # 第 2 行因线上简介命中了「高年级慎读」护栏并标记馆员复核
+            # 第 2 行因线上简介命中了「高年级慎读」护栏并标记馆员复核，但不混入关键词标签列
             row2 = result.entries[1]
             self.assertTrue(row2.needs_review)
-            self.assertIn("高年级慎读(Mature)", row2.tags)
+            self.assertIn("反乌托邦(Dystopian)", row2.tags)
+            self.assertNotIn("高年级慎读(Mature)", row2.tags)
             # 第 3 行即使 Excel 有本地备注，依然强制查询线上数据库并采用线上简介
             row3 = result.entries[2]
             self.assertEqual(row3.description_source, "google_books")
@@ -768,7 +769,8 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
                 self.assertIn("塑料污染", b90.description)
                 self.assertEqual(b90.format_info.page_count, 160)
                 self.assertEqual(b90.year, 2024)
-                self.assertIn("共享地球", b90.ib.pyp_themes)
+                self.assertIn("生态", b90.subjects.genres)
+                self.assertEqual(b90.ib.pyp_themes, [])
 
                 # 3) curio auto-tag（默认强制访问线上数据库，无需 --fetch-description）
                 repo.upsert_book(

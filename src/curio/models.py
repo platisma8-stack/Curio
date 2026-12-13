@@ -1,4 +1,4 @@
-"""核心数据模型定义：支持 IB K-12 六维结构化图书标签、读者分级画像与多维筛选。"""
+"""核心数据模型定义：图书主题标签、分级属性、可选 IB 课程映射与读者画像。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from curio.taxonomy import TAG_SYNONYMS, derive_length_bucket
 
 @dataclass
 class ReadabilityProfile:
-    """维度一：读者适读与安全分级（硬过滤护栏）。"""
+    """读者适读与安全分级（硬过滤护栏）。"""
 
     interest_levels: list[str] = field(default_factory=list)
     lexile: str | None = None
@@ -45,7 +45,7 @@ class ReadabilityProfile:
 
 @dataclass
 class IBCurriculumProfile:
-    """维度二：IB 课程与育人框架映射（PYP / MYP / DP / 全学段贯通）。"""
+    """可选 IB 课程映射（PYP / MYP / DP，按学段互斥，不混入关键词标签）。"""
 
     pyp_themes: list[str] = field(default_factory=list)
     pyp_concepts: list[str] = field(default_factory=list)
@@ -95,7 +95,7 @@ class IBCurriculumProfile:
 
 @dataclass
 class FormatEffortProfile:
-    """维度三：文献形态、阅读负荷与丛书序列关系。"""
+    """文献形态、阅读负荷与丛书序列关系。"""
 
     edition_type: str = "原著"
     book_format: str = "纯文字小说"
@@ -146,7 +146,7 @@ class FormatEffortProfile:
 
 @dataclass
 class SubjectTopicProfile:
-    """维度四：内容题材（受控二级体裁）与细粒度探究母题（开放标签）。"""
+    """核心主题（受控正交学科/体裁）与可复用开放主题词。"""
 
     fiction_type: str | None = None
     genres: list[str] = field(default_factory=list)
@@ -172,7 +172,7 @@ class SubjectTopicProfile:
 
 @dataclass
 class ExperienceProfile:
-    """维度五：阅读体验、情绪氛围、叙事节奏与主角特征。"""
+    """阅读体验、情绪氛围、叙事节奏与主角特征。"""
 
     moods: list[str] = field(default_factory=list)
     pacing_styles: list[str] = field(default_factory=list)
@@ -198,7 +198,7 @@ class ExperienceProfile:
 
 @dataclass
 class SchoolOperationProfile:
-    """维度六：校本功能场景、荣誉奖项与动态运营标签。"""
+    """校本功能场景、荣誉奖项与动态运营标签。"""
 
     scenarios: list[str] = field(default_factory=list)
     awards: list[str] = field(default_factory=list)
@@ -227,7 +227,7 @@ class SchoolOperationProfile:
 
 @dataclass
 class Book:
-    """IB K-12 图书馆藏书实体，兼容扁平标签列表与六维结构化标签画像。"""
+    """图书馆藏书实体，兼容扁平标签列表与结构化主题/分级画像。"""
 
     id: str
     title: str
@@ -310,8 +310,36 @@ class Book:
             "operations": op_tags,
         }
 
+    def keyword_tags(self) -> list[str]:
+        """返回干净的关键词标签（仅包含受控核心学科/体裁与精选开放主题词，不混入分级或 IB 课程词）。"""
+        candidates = [*self.subjects.genres, *self.subjects.micro_topics]
+        if not candidates:
+            candidates = list(self.tags)
+        seen: set[str] = set()
+        result: list[str] = []
+        for item in candidates:
+            cleaned = item.strip()
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                seen.add(key)
+                result.append(cleaned)
+        return result
+
+    def ib_mapping_tags(self) -> list[str]:
+        """返回独立的 IB 课程映射标签列表（去重，不含空泛 PYP 概念词）。"""
+        candidates = [
+            *self.ib.pyp_themes,
+            *self.ib.myp_global_contexts,
+            *self.ib.myp_projects,
+            *self.ib.dp_subjects,
+            *self.ib.tok_connections,
+            *([self.ib.ee_depth] if self.ib.ee_depth else []),
+            *self.ib.dp_lang_a,
+        ]
+        return list(dict.fromkeys(c.strip() for c in candidates if c.strip()))
+
     def all_tags(self, include_metadata_badges: bool = False) -> list[str]:
-        """返回去重后的综合标签列表（融合题材、微主题、IB维度、体验、场景与扁平标签）。"""
+        """返回去重后的综合标签列表（供馆藏多维检索与推荐引擎使用）。"""
         candidates: list[str] = [
             *self.subjects.genres,
             *self.subjects.micro_topics,
