@@ -78,6 +78,9 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
     "interest_levels": {
         lvl: "" for lvl in ("KG", "G1-G2", "G3-G5", "G6-G8", "G9-G10", "G11-G12")
     },
+    "reading_grades": {
+        grade: "" for grade in ("G6", "G7", "G8", "G9", "G10", "G11", "G12")
+    },
     "cefr": {lvl: "" for lvl in ("Pre-A1", "A1", "A2", "B1", "B2", "C1", "C2")},
     "zh_level": {
         "注音读物": "Pinyin Reader",
@@ -309,6 +312,7 @@ CONTROLLED_VOCABULARIES: dict[str, tuple[str, ...]] = {
 }
 
 INTEREST_LEVELS: tuple[str, ...] = CONTROLLED_VOCABULARIES["interest_levels"]
+READING_GRADES: tuple[str, ...] = CONTROLLED_VOCABULARIES["reading_grades"]
 INTEREST_BAND_INDEX: dict[str, int] = {
     level: idx for idx, level in enumerate(INTEREST_LEVELS)
 }
@@ -758,6 +762,7 @@ def export_taxonomy_json_schema() -> dict[str, Any]:
                 "description": "适读与安全分级",
                 "properties": {
                     "interest_levels": _arr("interest_levels"),
+                    "reading_grades": _arr("reading_grades"),
                     "lexile": {
                         "type": ["string", "null"],
                         "pattern": "^(AD|HL|GN|BR|NP)?[0-9]+L$",

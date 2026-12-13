@@ -27,6 +27,7 @@ from curio.taxonomy import (
     FICTION_GENRES,
     MAX_BOOK_TAGS,
     NONFICTION_GENRES,
+    READING_GRADES,
     SIMILAR_TAG_GROUPS,
     TAG_EN,
     TAG_SYNONYMS,
@@ -171,11 +172,40 @@ _ROUTABLE_SLOTS: tuple[tuple[str, str, str, bool], ...] = (
 )
 
 _EXTRA_CONTROLLED_SLOTS: tuple[tuple[str, str, str, bool], ...] = (
+    ("readability", "reading_grades", "reading_grades", False),
     ("readability", "cefr", "cefr", True),
     ("readability", "zh_level", "zh_level", True),
     ("format_info", "edition_type", "edition_type", True),
     ("format_info", "length_bucket", "length_bucket", True),
     ("format_info", "illustration_ratio", "illustration_ratio", True),
+)
+
+_GRADE_RANGE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:G|Grades?\s*)(\d{1,2})\s*[-–~至到]\s*(?:G|Grades?\s*)?(\d{1,2})(?![0-9])"
+    r"|(\d{1,2})\s*[-–~至到]\s*(\d{1,2})\s*年级",
+    re.IGNORECASE,
+)
+_SINGLE_GRADE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:G|Grade\s*)(\d{1,2})(?![0-9])|(\d{1,2})\s*年级",
+    re.IGNORECASE,
+)
+_ZH_GRADE_MAP: dict[str, str] = {
+    "六年级": "G6",
+    "七年级": "G7",
+    "初一": "G7",
+    "八年级": "G8",
+    "初二": "G8",
+    "九年级": "G9",
+    "初三": "G9",
+    "十年级": "G10",
+    "高一": "G10",
+    "十一年级": "G11",
+    "高二": "G11",
+    "十二年级": "G12",
+    "高三": "G12",
+}
+_SENIOR_GENRES: frozenset[str] = frozenset(
+    {"反乌托邦", "哲学", "伦理", "心理学", "政治", "社会", "经济", "商业", "经典文学", "物理", "化学"}
 )
 
 _LIST_SLOTS: tuple[tuple[str, str], ...] = (
@@ -355,6 +385,10 @@ class BookTagOutput(BaseModel):
         default="",
         description="非全龄安全时必须给出简介中的原文依据",
     )
+    reading_grades: list[Literal[*READING_GRADES]] = Field(
+        default_factory=list,
+        description="根据简介判断的适合阅读年级（G6–G12，按从低到高排序）",
+    )
     controlled_tags: list[ControlledTag] = Field(default_factory=list)
     micro_topics: list[OpenTopic] = Field(default_factory=list)
 
@@ -415,8 +449,9 @@ def _build_tagging_instructions() -> str:
         "   - 禁止意思相似（如“经济/商业”“推理/悬疑”“天文/宇宙”）或带有相同字段（如“数学”与“数学思维”、“政治”与“英国政治”、“人工智能”与“人工智能风险”）的标签并存，仅保留最简洁的 1 个。\n"
         "   - 禁止问句/标点长句（如“电车难题：少数人牺牲有必要吗”）、局部剧情举例（如“被迫迁徙”“咖啡店选址”“交通拥堵”）及空泛词（如“变化”“联系”“原因”“功能”“观点”）。\n"
         "4. 每个标签必须附带 0~1 的 confidence 与简介原文依据 evidence；若提示了“馆藏分类号参考”，仅作消歧参考，须以简介为准。\n"
-        "5. 若简介过短或仅为营销宣传语、缺乏实质信息，设 insufficient_context=true 并留空标签列表。\n"
-        "6. content_advisory 独立执行安全分级（全龄安全 / 轻度冲突 / 高年级慎读），非全龄安全必须填写 advisory_evidence。\n\n"
+        "5. 若简介过短或仅为营销宣传语、缺乏实质信息，设 insufficient_context=true 并留空标签列表与适合阅读年级。\n"
+        "6. content_advisory 独立执行安全分级（全龄安全 / 轻度冲突 / 高年级慎读），非全龄安全必须填写 advisory_evidence。\n"
+        "7. reading_grades 根据简介的主题深度、语言难度与内容敏感度判断适合阅读的年级（仅限 G6–G12，可多选，按从低到高排序，如 [\"G6\", \"G7\", \"G8\"]）。\n\n"
         f"受控词表：\n"
         f"- 虚构体裁：{'、'.join(FICTION_GENRES)}\n"
         f"- 非虚构学科：{'、'.join(NONFICTION_GENRES)}"
@@ -625,7 +660,7 @@ class BookTagger:
                         errors.append(f"{vocab_key} 包含非受控词表项: '{item}'")
         return errors
 
-    def suggest_tags(
+    def _suggest_with_grades(
         self,
         book: Book,
         corpus: list[Book] | None = None,
@@ -635,17 +670,17 @@ class BookTagger:
         *,
         classification_hint: str | None = None,
         include_ib: bool = False,
-    ) -> list[TagSuggestion]:
-        """为书籍自动推断候选标签：配置 LLM 时使用结构化输出，否则使用正交规则与近邻迁移。"""
+    ) -> tuple[list[TagSuggestion], list[str]]:
         raw: list[TagSuggestion] = self._lexile_suggestions(book)
         if self._agent is not None:
-            raw.extend(
-                self._llm_suggestions(
-                    book, min_score, classification_hint=classification_hint
-                )
+            llm_tags, reading_grades = self._llm_suggestions(
+                book, min_score, classification_hint=classification_hint
             )
+            raw.extend(llm_tags)
         else:
-            raw.extend(self._rule_and_knn_suggestions(book, corpus, include_ib=include_ib))
+            rule_tags = self._rule_and_knn_suggestions(book, corpus, include_ib=include_ib)
+            raw.extend(rule_tags)
+            reading_grades = self._infer_reading_grades(book.description, rule_tags)
 
         if include_ib and self._agent is not None:
             raw.extend(self._match_rules(book, IB_MAPPING_RULES, gate_ib=True))
@@ -685,7 +720,29 @@ class BookTagger:
                 key=lambda s: (-s.score, s.subdimension, s.tag),
             )[:3]
             selected.extend(ib_items)
-        return selected
+        return selected, reading_grades
+
+    def suggest_tags(
+        self,
+        book: Book,
+        corpus: list[Book] | None = None,
+        max_tags: int = MAX_BOOK_TAGS,
+        min_score: float = 0.25,
+        exclude_existing: bool = False,
+        *,
+        classification_hint: str | None = None,
+        include_ib: bool = False,
+    ) -> list[TagSuggestion]:
+        """为书籍自动推断候选标签：配置 LLM 时使用结构化输出，否则使用正交规则与近邻迁移。"""
+        return self._suggest_with_grades(
+            book=book,
+            corpus=corpus,
+            max_tags=max_tags,
+            min_score=min_score,
+            exclude_existing=exclude_existing,
+            classification_hint=classification_hint,
+            include_ib=include_ib,
+        )[0]
 
     def apply_suggestions(
         self,
@@ -735,8 +792,8 @@ class BookTagger:
         classification_hint: str | None = None,
         include_ib: bool = False,
     ) -> list[TagSuggestion]:
-        """自动推断标签并写回 ``book``。"""
-        suggestions = self.suggest_tags(
+        """自动推断标签与适合阅读年级并写回 ``book``。"""
+        suggestions, reading_grades = self._suggest_with_grades(
             book=book,
             corpus=corpus,
             max_tags=max_tags,
@@ -745,6 +802,8 @@ class BookTagger:
             classification_hint=classification_hint,
             include_ib=include_ib,
         )
+        if reading_grades or overwrite:
+            book.readability.reading_grades = reading_grades
         return self.apply_suggestions(book, suggestions, overwrite=overwrite)
 
     @staticmethod
@@ -778,15 +837,15 @@ class BookTagger:
         min_score: float,
         *,
         classification_hint: str | None = None,
-    ) -> list[TagSuggestion]:
+    ) -> tuple[list[TagSuggestion], list[str]]:
         assert self._agent is not None
         if not book.description.strip():
-            return []
+            return [], []
 
         prompt = _build_book_prompt(book, classification_hint=classification_hint)
         output = self._agent.run_sync(prompt).output
         if output.insufficient_context:
-            return []
+            return [], []
 
         suggestions: list[TagSuggestion] = []
         if output.content_advisory != "全龄安全":
@@ -838,7 +897,46 @@ class BookTagger:
                     needs_review=False,
                 )
             )
-        return suggestions
+
+        reading_grades = [g for g in READING_GRADES if g in output.reading_grades]
+        return suggestions, reading_grades
+
+    @staticmethod
+    def _infer_reading_grades(
+        description: str, suggestions: list[TagSuggestion]
+    ) -> list[str]:
+        desc = description.strip()
+        if not desc:
+            return []
+
+        grades: set[str] = set()
+        for m in _GRADE_RANGE_RE.finditer(desc):
+            lo, hi = (int(m.group(1)), int(m.group(2))) if m.group(1) else (int(m.group(3)), int(m.group(4)))
+            grades.update(f"G{n}" for n in range(max(6, lo), min(12, hi) + 1))
+        for m in _SINGLE_GRADE_RE.finditer(desc):
+            n = int(m.group(1) or m.group(2))
+            if 6 <= n <= 12:
+                grades.add(f"G{n}")
+        for token, grade in _ZH_GRADE_MAP.items():
+            if token in desc:
+                grades.add(grade)
+
+        advisory_high = any(
+            s.subdimension == "content_advisory" and s.tag == "高年级慎读"
+            for s in suggestions
+        )
+        if not grades:
+            if advisory_high or any(s.tag in _SENIOR_GENRES for s in suggestions):
+                grades.update(("G9", "G10", "G11", "G12"))
+            else:
+                grades.update(("G6", "G7", "G8"))
+
+        if advisory_high:
+            grades -= {"G6", "G7", "G8"}
+            if not grades:
+                grades.update(("G9", "G10", "G11", "G12"))
+
+        return [g for g in READING_GRADES if g in grades]
 
     def _match_rules(
         self,

@@ -18,6 +18,7 @@ class ReadabilityProfile:
     cefr: str | None = None
     zh_level: str | None = None
     content_advisory: str = "全龄安全"
+    reading_grades: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -27,6 +28,7 @@ class ReadabilityProfile:
             "cefr": self.cefr,
             "zh_level": self.zh_level,
             "content_advisory": self.content_advisory,
+            "reading_grades": list(self.reading_grades),
         }
 
     @classmethod
@@ -40,6 +42,7 @@ class ReadabilityProfile:
             cefr=str(data["cefr"]) if data.get("cefr") else None,
             zh_level=str(data["zh_level"]) if data.get("zh_level") else None,
             content_advisory=str(data.get("content_advisory", "全龄安全")),
+            reading_grades=[str(x) for x in data.get("reading_grades", [])],
         )
 
 

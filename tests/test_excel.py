@@ -152,21 +152,25 @@ class TestExcelTaggingPipeline(unittest.TestCase):
             self.assertEqual(result.tag_column, "标签")
             self.assertEqual(result.column_index, 9)
             self.assertEqual(result.column_letter, "I")
+            self.assertEqual(result.grade_column, "适合阅读年级")
+            self.assertEqual(result.grade_column_letter, "J")
             self.assertEqual(result.total_rows, 10)
             self.assertEqual(result.tagged_rows, 10)
             self.assertEqual(result.enriched_rows, 2)
             self.assertTrue(all(e.online_lookup_attempted for e in result.entries))
             self.assertGreaterEqual(len(requested_urls), 10)
 
-            # 读回输出 Excel，校验原 A..H 列逐格一致，且第 I 列为非空标签列
+            # 读回输出 Excel，校验原 A..H 列逐格一致，I 列为标签，J 列为适合阅读年级
             tagged_sheet = read_xlsx(out_path)
-            self.assertEqual(tagged_sheet.max_col, 9)
+            self.assertEqual(tagged_sheet.max_col, 10)
             self.assertEqual(tagged_sheet.headers[9], "标签")
+            self.assertEqual(tagged_sheet.headers[10], "适合阅读年级")
             for col in range(1, 9):
                 self.assertEqual(tagged_sheet.headers[col], original.headers[col])
 
             self.assertEqual(len(tagged_sheet.rows), len(original.rows))
             by_title: dict[str, str] = {}
+            grades_by_title: dict[str, str] = {}
             for orig_row, new_row in zip(original.rows, tagged_sheet.rows, strict=True):
                 self.assertEqual(orig_row.row_number, new_row.row_number)
                 for col in range(1, 9):
@@ -179,7 +183,14 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                     len(tag_text) > 0,
                     f"第 {new_row.row_number} 行未生成标签",
                 )
-                by_title[new_row.cells.get(3, "")] = tag_text
+                title = new_row.cells.get(3, "")
+                by_title[title] = tag_text
+                grades_by_title[title] = new_row.cells.get(10, "").strip()
+
+            # 校验有提取简介的书目生成适合阅读年级（G6–G12 逗号分隔），无简介书目留空
+            self.assertEqual(grades_by_title["Brave New World"], "G9,G10,G11,G12")
+            self.assertEqual(grades_by_title["The Borrowers"], "G6,G7,G8")
+            self.assertEqual(grades_by_title["Comic art"], "")
 
             # 校验关键示例图书的简洁双语标签命中（无“与”拼接、无重复词、无 PYP/TOK 污染、每书 <=5 标签）
             self.assertIn("哲学(Philosophy)", by_title["你会杀死那个胖子吗"])
@@ -216,12 +227,17 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 dim = ws_root.find("m:dimension", _MAIN_NS)
                 self.assertIsNotNone(dim)
                 assert dim is not None
-                self.assertEqual(dim.attrib.get("ref"), "A1:I11")
+                self.assertEqual(dim.attrib.get("ref"), "A1:J11")
 
                 i1_cell = ws_root.find(".//m:c[@r='I1']", _MAIN_NS)
                 self.assertIsNotNone(i1_cell)
                 assert i1_cell is not None
                 self.assertEqual(i1_cell.attrib.get("s"), "2")
+
+                j1_cell = ws_root.find(".//m:c[@r='J1']", _MAIN_NS)
+                self.assertIsNotNone(j1_cell)
+                assert j1_cell is not None
+                self.assertEqual(j1_cell.attrib.get("s"), "2")
 
                 # 日期列的样式与序列号保持不变
                 b2_cell = ws_root.find(".//m:c[@r='B2']", _MAIN_NS)
@@ -266,19 +282,24 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 )
             self.assertEqual(res.sheet_name, "馆藏书单")
             self.assertEqual(res.column_letter, "F")
+            self.assertEqual(res.grade_column_letter, "G")
             self.assertEqual(res.tagged_rows, 2)  # 跳过空行
             self.assertTrue(all(e.online_lookup_attempted for e in res.entries))
             self.assertTrue(any(e.needs_review for e in res.entries))
 
             sheet = read_xlsx(xlsx_path)
             self.assertEqual(sheet.headers[6], "Curio标签")
+            self.assertEqual(sheet.headers[7], "适合阅读年级")
             self.assertIn("Hi-Lo(高兴趣低难度)", sheet.rows[0].cells[6])
             self.assertIn("生态(Ecology)", sheet.rows[0].cells[6])
             self.assertNotIn("共享地球", sheet.rows[0].cells[6])
+            self.assertEqual(sheet.rows[0].cells[7], "G7")
             self.assertEqual(sheet.rows[1].cells.get(6, ""), "")
+            self.assertEqual(sheet.rows[1].cells.get(7, ""), "")
             self.assertIn("高年级慎读(Mature)", sheet.rows[2].cells[6])
+            self.assertEqual(sheet.rows[2].cells[7], "G9,G10,G11,G12")
 
-            # 再次运行同一标签列时，原地覆盖第 6 列而不是重复追加第 7 列
+            # 再次运行同一标签列时，原地覆盖第 6、7 列而不是重复追加新列
             with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
                 res_again = tag_excel_books(
                     xlsx_path,
@@ -288,9 +309,11 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                     agent_model="router",
                 )
             self.assertEqual(res_again.column_index, 6)
+            self.assertEqual(res_again.grade_column_letter, "G")
             sheet_again = read_xlsx(xlsx_path)
-            self.assertEqual(sheet_again.max_col, 6)
+            self.assertEqual(sheet_again.max_col, 7)
             self.assertTrue(len(sheet_again.rows[0].cells[6]) > 0)
+            self.assertEqual(sheet_again.rows[0].cells[7], "G7")
 
     def test_cli_tag_excel_command_and_error_handling(self) -> None:
         self.assertEqual(find_reference_excel(SAMPLE_EXCEL_PATH.parent), SAMPLE_EXCEL_PATH)
@@ -320,6 +343,7 @@ class TestExcelTaggingPipeline(unittest.TestCase):
             self.assertIn("已完成 Excel 图书批量打标", output_text)
             self.assertIn("线上简介获取：", output_text)
             self.assertIn("列 I（标签）", output_text)
+            self.assertIn("列 J（适合阅读年级）", output_text)
 
             # 不存在的输入文件应返回非零退出码
             err_buf = io.StringIO()
@@ -349,6 +373,7 @@ class TestExcelTaggingPipeline(unittest.TestCase):
 
             if "卧底经济学" in prompt_text:
                 args = {
+                    "reading_grades": ["G8", "G6", "G7"],
                     "controlled_tags": [
                         {"tag": "经济", "confidence": 0.95, "evidence": "解读日常生活中的市场定价原理"}
                     ],
@@ -361,6 +386,7 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 }
             else:
                 args = {
+                    "reading_grades": ["G10", "G11", "G12"],
                     "controlled_tags": [
                         {"tag": "政治", "confidence": 0.94, "evidence": "英国议会与民主政治制度"}
                     ],
@@ -417,14 +443,18 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 ("政治(Politics)", "议会制度(Parliamentary System)"),
             )
 
-            # 3) 可选 IB 课程映射写入独立列，且中学/DP 书目严禁输出 PYP 标签
+            # 3) 适合阅读年级与可选 IB 课程映射分别写入独立列，且中学/DP 书目严禁输出 PYP 标签
+            self.assertEqual(res.grade_column, "适合阅读年级")
             self.assertEqual(res.ib_column, "IB课程映射")
             sheet = read_xlsx(out_xlsx)
             self.assertEqual(sheet.headers[6], "标签")
-            self.assertEqual(sheet.headers[7], "IB课程映射")
-            self.assertIn("TOK:知识与政治", sheet.rows[1].cells[7])
-            self.assertNotIn("我们如何组织自己", sheet.rows[0].cells[7])
-            self.assertNotIn("我们如何组织自己", sheet.rows[1].cells[7])
+            self.assertEqual(sheet.headers[7], "适合阅读年级")
+            self.assertEqual(sheet.headers[8], "IB课程映射")
+            self.assertEqual(sheet.rows[0].cells[7], "G6,G7,G8")
+            self.assertEqual(sheet.rows[1].cells[7], "G10,G11,G12")
+            self.assertIn("TOK:知识与政治", sheet.rows[1].cells[8])
+            self.assertNotIn("我们如何组织自己", sheet.rows[0].cells[8])
+            self.assertNotIn("我们如何组织自己", sheet.rows[1].cells[8])
 
 
 if __name__ == "__main__":

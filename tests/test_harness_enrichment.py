@@ -461,11 +461,14 @@ class TestBookMetadataHarness(unittest.TestCase):
                 )
                 sheet = read_xlsx(out_xlsx)
                 self.assertIn("塑料污染", sheet.rows[0].cells[4])
+                self.assertEqual(sheet.headers[6], "适合阅读年级")
+                self.assertEqual(sheet.rows[0].cells[6], "G7")
 
                 audit_data = json.loads(excel_audit.read_text(encoding="utf-8"))
                 self.assertEqual(audit_data["summary"]["enriched_rows"], 1)
                 self.assertEqual(audit_data["summary"]["hit_rate"], 1.0)
                 self.assertEqual(audit_data["records"][0]["source"], "google_books")
+                self.assertEqual(audit_data["records"][0]["reading_grades"], ["G7"])
                 self.assertIn("query_google_books_by_isbn", audit_data["records"][0]["tools_called"])
 
                 # 2) curio lookup --model router --audit-log 打印并落盘 Harness 追踪信息

@@ -216,7 +216,7 @@ class TestBookTagger(unittest.TestCase):
         self.assertTrue(len(dim_stats["readability"]) > 0)
 
     def test_llm_structured_tagging_schema_evidence_and_guardrail(self) -> None:
-        # 1) 受控枚举强校验：拒绝词表外乱造标签与非主题 IB/空泛词
+        # 1) 受控枚举强校验：拒绝词表外乱造标签、非主题 IB/空泛词及超出 G6–G12 范围的阅读年级
         with self.assertRaises(ValidationError):
             BookTagOutput.model_validate(
                 {
@@ -225,6 +225,8 @@ class TestBookTagger(unittest.TestCase):
                     ]
                 }
             )
+        with self.assertRaises(ValidationError):
+            BookTagOutput.model_validate({"reading_grades": ["G5"]})
         for bad_topic in (
             "电车难题：少数人牺牲有必要吗",
             "科学与技术",
@@ -286,6 +288,7 @@ class TestBookTagger(unittest.TestCase):
                             "insufficient_context": False,
                             "content_advisory": "高年级慎读",
                             "advisory_evidence": "描写极权监控与社会压迫",
+                            "reading_grades": ["G11", "G9", "G10", "G9"],
                             "controlled_tags": [
                                 {"tag": "反乌托邦", "confidence": 0.95, "evidence": "极权监控下的未来社会"},
                                 # 无原文依据与低置信度标签应被过滤
@@ -333,6 +336,7 @@ class TestBookTagger(unittest.TestCase):
         self.assertNotIn("幽默", by_tag)
         self.assertNotIn("奇幻", by_tag)
         self.assertEqual(book.readability.content_advisory, "高年级慎读")
+        self.assertEqual(book.readability.reading_grades, ["G9", "G10", "G11"])
         self.assertTrue(by_tag["高年级慎读"].needs_review)
         self.assertEqual(tagger.validate_book_controlled_tags(book), [])
 
@@ -363,9 +367,10 @@ class TestBookTagger(unittest.TestCase):
         self.assertEqual(tagger.suggest_tags(empty_book), [])
         self.assertEqual(calls, 0)
 
-        # 低信息量营销简介由 LLM 显式拒答，不输出臆测标签
+        # 低信息量营销简介由 LLM 显式拒答，不输出臆测标签与阅读年级
         fluff_book = Book(id="t_fluff", title="神秘畅销书", author="作者", description="全球热销百万册，年度必读！")
-        self.assertEqual(tagger.suggest_tags(fluff_book), [])
+        self.assertEqual(tagger.auto_tag_book(fluff_book), [])
+        self.assertEqual(fluff_book.readability.reading_grades, [])
         self.assertEqual(calls, 1)
 
 
