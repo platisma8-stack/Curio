@@ -31,7 +31,7 @@ class LibraryRepository:
         *,
         persist: bool = True,
     ) -> LibraryRepository:
-        """若数据文件已存在则加载；否则用内置 IB K-12 示例馆藏初始化。
+        """若数据文件已存在则加载；否则用内置示例馆藏初始化。
 
         当 persist=True 时会立即写入磁盘；persist=False 时仅在内存中加载示例数据，
         不自动生成 JSON 文件，仅在显式调用 save() 时持久化。
@@ -102,7 +102,7 @@ class LibraryRepository:
         return f"b{max_num + 1:02d}"
 
     def find_by_tag(self, tag: str) -> list[Book]:
-        """按单个标签（支持中英别名与六维结构化标签）检索图书。"""
+        """按单个标签（支持中英别名与结构化标签）检索图书。"""
         tagger = BookTagger()
         target = tagger.normalize_tag(tag).lower()
         results: list[Book] = []

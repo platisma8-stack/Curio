@@ -1,13 +1,4 @@
-"""IB K-12 图书馆六维标签体系、中英双语受控词表、同义词映射、角色视图与 JSON Schema 定义。
-
-围绕 IB（PYP / MYP / DP / CP）K-12 双语图书馆场景，将图书标签拆解为六大核心维度：
-1. 读者适读与安全分级（心智适读学段、语言难度分级、内容敏感度护栏）
-2. IB 课程与育人框架映射（PYP 主题与概念、MYP 全球背景、DP 学科与 TOK/EE/PRL、十大学习者目标、ATL、多元文化）
-3. 文献形态与阅读负荷（语种版本、载体装帧、篇幅与图文比、丛书序列关系）
-4. 内容题材与细粒度母题（虚构/非虚构、二级标准体裁 + 开放细粒度探究微主题）
-5. 阅读体验与情绪基调（情绪氛围、叙事节奏与风格、主角特征）
-6. 校本场景与动态运营标签（功能场景、奖项荣誉背书、校本动态书单与沧海遗珠）
-"""
+"""Curio 图书标签体系：简洁正交中英双语主题词表、同义/相似归并、分级工具与可选 IB 课程映射。"""
 
 from __future__ import annotations
 
@@ -18,40 +9,72 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from curio.models import Book
 
+MAX_BOOK_TAGS = 5
+
 # ============================================================================
-# 六维受控词表（单一真相来源）：vocab_key -> {规范标签: 英文译名}
-# 英文译名为空串表示该标签自身已是通用代码（KG/G1-G2/CEFR）或已含双语括号。
+# 核心受控主题/体裁词表（简洁原子词，不含“与”拼接词：规范标签 -> 英文译名）
 # ============================================================================
 
 _FICTION_GENRE_EN: dict[str, str] = {
-    "奇幻魔法": "Fantasy",
-    "硬核科幻": "Sci-Fi",
-    "太空歌剧": "Space Opera",
-    "推理悬疑": "Mystery & Suspense",
-    "历史小说": "Historical Fiction",
-    "校园与成长": "Coming-of-Age",
-    "动物小说": "Animal Fiction",
-    "神话与民间传说": "Mythology & Folklore",
-    "幽默搞笑": "Humor",
+    "经典文学": "Classic Literature",
+    "奇幻": "Fantasy",
+    "科幻": "Sci-Fi",
     "反乌托邦": "Dystopian",
-    "现实与经典文学": "Literary & Classic Fiction",
+    "推理": "Mystery",
+    "悬疑": "Suspense",
+    "历史小说": "Historical Fiction",
+    "校园": "School Life",
+    "成长": "Coming-of-Age",
+    "动物故事": "Animal Fiction",
+    "神话": "Mythology",
+    "民间传说": "Folklore",
+    "幽默": "Humor",
 }
 
 _NONFICTION_GENRE_EN: dict[str, str] = {
-    "天文地理": "Astronomy & Geography",
-    "生命科学": "Life Sciences",
-    "工程与编程": "Engineering & Coding",
-    "历史人文": "History & Humanities",
-    "人物传记": "Biography",
-    "艺术审美": "Art & Aesthetics",
-    "心理与社交": "Psychology & Social",
-    "商业与管理": "Business & Management",
-    "哲学思辨": "Philosophy",
-    "运动健康": "Sports & Health",
+    "哲学": "Philosophy",
+    "伦理": "Ethics",
+    "心理学": "Psychology",
+    "政治": "Politics",
+    "社会": "Society",
+    "经济": "Economics",
+    "商业": "Business",
+    "历史": "History",
+    "传记": "Biography",
+    "地理": "Geography",
+    "地域文化": "Regional Culture",
+    "数学": "Mathematics",
+    "物理": "Physics",
+    "化学": "Chemistry",
+    "天文": "Astronomy",
+    "生物": "Biology",
+    "生态": "Ecology",
+    "计算机": "Computer Science",
+    "工程": "Engineering",
+    "艺术": "Art",
+    "设计": "Design",
+    "运动": "Sports",
+    "健康": "Health",
+    "科普": "Popular Science",
 }
 
+# 语义相似互斥组：同一本书命中同组多个标签时，仅保留其中最先/最凝练的 1 个
+SIMILAR_TAG_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"经济", "商业", "管理", "金融", "经管"}),
+    frozenset({"天文", "宇宙", "航天"}),
+    frozenset({"推理", "悬疑", "悬疑烧脑"}),
+    frozenset({"幽默", "搞笑", "轻松爆笑"}),
+    frozenset({"艺术", "美学", "视觉艺术"}),
+    frozenset({"哲学", "思辨", "深沉思辨"}),
+    frozenset({"奇幻", "魔法"}),
+    frozenset({"科幻", "太空歌剧"}),
+    frozenset({"漫画", "图像小说", "图像小说/漫画"}),
+)
+
+# 完整词表（单一真相来源）：核心主题词表 + 适读/形态/体验/运营属性 + 可选 IB 课程映射
+# 英文译名为空串表示该标签自身已是通用代码（KG/G1-G2/CEFR）或已含双语括号。
 _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
-    # 一、读者适读与安全分级（硬过滤护栏）
+    # 适读与安全分级
     "interest_levels": {
         lvl: "" for lvl in ("KG", "G1-G2", "G3-G5", "G6-G8", "G9-G10", "G11-G12")
     },
@@ -68,7 +91,7 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "轻度冲突": "Mild Conflict",
         "高年级慎读": "Mature",
     },
-    # 二、IB 课程与育人框架映射
+    # 可选 IB 课程映射（独立维度，不混入通用关键词标签）
     "pyp_themes": {
         "我们是谁": "Who We Are",
         "我们身处什么时空": "Where We Are in Place and Time",
@@ -100,20 +123,20 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "社区设计(Community Project)": "",
     },
     "dp_subjects": {
-        "语言与文学": "Language & Literature",
+        "语言文学": "Language & Literature",
         "语言习得": "Language Acquisition",
         "历史": "History",
-        "经济与商业": "Economics & Business",
+        "经济": "Economics",
         "心理学": "Psychology",
         "哲学": "Philosophy",
         "生物": "Biology",
         "物理": "Physics",
         "化学": "Chemistry",
-        "计算机科学": "Computer Science",
-        "环境系统与社会": "Environmental Systems & Societies",
+        "计算机": "Computer Science",
+        "环境系统": "Environmental Systems",
         "数学": "Mathematics",
-        "视觉艺术": "Visual Arts",
-        "戏剧与电影": "Theatre & Film",
+        "艺术": "Art",
+        "戏剧": "Drama",
     },
     "tok_connections": {
         "TOK:自然科学": "Natural Sciences",
@@ -139,7 +162,7 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "长篇小说": "Novel",
         "戏剧": "Drama",
         "诗歌": "Poetry",
-        "散文与非虚构": "Prose & Non-Fiction",
+        "散文": "Prose",
     },
     "learner_profile": {
         "探究者": "Inquirers",
@@ -171,7 +194,7 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "原住民文化": "Indigenous Culture",
         "全球多元视野": "Global Perspective",
     },
-    # 三、文献形态与阅读负荷
+    # 文献形态与阅读负荷
     "language": {
         "中文简体": "Simplified Chinese",
         "中文繁体": "Traditional Chinese",
@@ -209,13 +232,13 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "半图半文": "Illustrated",
         "纯文字": "Text-Only",
     },
-    # 四、内容题材与细粒度母题
+    # 核心主题与体裁
     "fiction_type": {
         "虚构": "Fiction",
         "非虚构": "Non-Fiction",
     },
     "genres": {**_FICTION_GENRE_EN, **_NONFICTION_GENRE_EN},
-    # 五、阅读体验与情绪基调
+    # 阅读体验
     "moods": {
         "轻松爆笑": "Funny & Lighthearted",
         "温暖治愈": "Heartwarming",
@@ -243,7 +266,7 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
         "女性榜样主角": "Female Role Model",
         "探索者/科学家视角": "Explorer / Scientist",
     },
-    # 六、校本场景与动态运营标签
+    # 校本场景与荣誉奖项
     "scenarios": {
         "大声朗读(Read-Aloud)": "",
         "SEL社交情感支持": "SEL Support",
@@ -264,18 +287,20 @@ _CONTROLLED_VOCAB_EN: dict[str, dict[str, str]] = {
     },
 }
 
-# 离线规则与常用开放标签的英文译名
+# 常用可复用开放主题词的英文译名
 _COMMON_OPEN_TAG_EN: dict[str, str] = {
     "人工智能": "Artificial Intelligence",
-    "人工智能伦理": "AI Ethics",
+    "电车难题": "Trolley Problem",
+    "道德哲学": "Moral Philosophy",
+    "漫画": "Comics",
     "软件工程": "Software Engineering",
     "分布式系统": "Distributed Systems",
-    "架构": "System Architecture",
+    "系统架构": "System Architecture",
     "数据库": "Database",
-    "海洋生态与塑料污染": "Marine Ecology & Plastic Pollution",
+    "海洋生态": "Marine Ecology",
+    "环境保护": "Environmental Protection",
     "女性科学家": "Women in Science",
-    "转学与新环境适应": "New School Adjustment",
-    "火星探索与太空求生": "Mars Exploration & Survival",
+    "太空探索": "Space Exploration",
     "沧海遗珠": "Hidden Gem",
 }
 
@@ -292,7 +317,11 @@ CONTENT_ADVISORY_SEVERITY: dict[str, int] = {
     level: idx for idx, level in enumerate(CONTENT_ADVISORY_LEVELS)
 }
 FICTION_GENRES: tuple[str, ...] = tuple(_FICTION_GENRE_EN)
+NONFICTION_GENRES: tuple[str, ...] = tuple(_NONFICTION_GENRE_EN)
 ALL_GENRES: tuple[str, ...] = CONTROLLED_VOCABULARIES["genres"]
+
+# 空泛抽象词（不可作为关键词标签输出）
+VAGUE_BANNED_TAGS: frozenset[str] = frozenset(CONTROLLED_VOCABULARIES["pyp_concepts"])
 
 TAG_EN: dict[str, str] = {
     **{
@@ -304,11 +333,21 @@ TAG_EN: dict[str, str] = {
     **_COMMON_OPEN_TAG_EN,
 }
 
+_BILINGUAL_SUFFIX_RE = re.compile(r"\s*\([A-Za-z0-9 &/'\-.,]+\)$")
+
 
 def format_bilingual_tag(tag: str) -> str:
-    """将单个标签格式化为中英双语展示形式（如 '哲学思辨(Philosophy)'）。"""
+    """将单个标签格式化为中英双语展示形式（如 '哲学(Philosophy)'）。"""
     en = TAG_EN.get(tag)
     return f"{tag}({en})" if en else tag
+
+
+def strip_bilingual_suffix(tag: str) -> str:
+    """提取标签的基础名称，去掉展示用英文括号后缀。"""
+    cleaned = tag.strip()
+    if cleaned in TAG_EN or cleaned in ALL_GENRES:
+        return cleaned
+    return _BILINGUAL_SUFFIX_RE.sub("", cleaned).strip()
 
 
 GRADE_TO_INTEREST_LEVEL: dict[str, str] = {
@@ -346,15 +385,15 @@ GRADE_TO_INTEREST_LEVEL: dict[str, str] = {
 }
 
 DIMENSION_LABELS: dict[str, str] = {
-    "readability": "一、读者适读与安全分级",
-    "ib": "二、IB 课程与育人框架映射",
-    "format_info": "三、文献形态与阅读负荷",
-    "subjects": "四、内容题材与细粒度母题",
-    "experience": "五、阅读体验与情绪基调",
-    "operations": "六、校本场景与动态运营标签",
+    "subjects": "核心主题与体裁",
+    "readability": "适读与安全分级",
+    "format_info": "文献形态与阅读负荷",
+    "experience": "阅读体验",
+    "operations": "校本场景与运营",
+    "ib": "IB 课程映射（可选）",
 }
 
-# 缩写、俗称与多义英文词的显式映射（其余英文译名与双语形式由 _CONTROLLED_VOCAB_EN 自动生成）
+# 缩写、俗称与旧词 -> 简洁规范词映射（其余英文译名与双语形式由 _CONTROLLED_VOCAB_EN 自动生成）
 _EXTRA_SYNONYMS: dict[str, str] = {
     "zh": "中文简体",
     "zh-cn": "中文简体",
@@ -384,33 +423,75 @@ _EXTRA_SYNONYMS: dict[str, str] = {
     "early chapter": "桥梁书",
     "graphic novel": "图像小说/漫画",
     "comic": "图像小说/漫画",
-    "comics": "图像小说/漫画",
     "manga": "图像小说/漫画",
-    "漫画": "图像小说/漫画",
     "图像小说": "图像小说/漫画",
     "nonfiction": "非虚构",
-    "奇幻": "奇幻魔法",
-    "魔法": "奇幻魔法",
-    "scifi": "硬核科幻",
-    "science fiction": "硬核科幻",
-    "科幻": "硬核科幻",
-    "科幻小说": "硬核科幻",
-    "硬科幻": "硬核科幻",
-    "mystery": "推理悬疑",
-    "detective": "推理悬疑",
-    "侦探": "推理悬疑",
-    "推理": "推理悬疑",
-    "推理小说": "推理悬疑",
-    "悬疑": "推理悬疑",
+    # 虚构体裁归并
+    "文学经典": "经典文学",
+    "现实与经典文学": "经典文学",
+    "literary & classic fiction": "经典文学",
+    "literature": "经典文学",
+    "文学": "经典文学",
+    "奇幻小说": "奇幻",
+    "奇幻魔法": "奇幻",
+    "魔法": "奇幻",
+    "scifi": "科幻",
+    "science fiction": "科幻",
+    "科幻小说": "科幻",
+    "硬科幻": "科幻",
+    "硬核科幻": "科幻",
+    "太空歌剧": "科幻",
+    "space opera": "科幻",
     "dystopia": "反乌托邦",
-    "校园": "校园与成长",
-    "成长": "校园与成长",
-    "幽默": "幽默搞笑",
-    "搞笑": "幽默搞笑",
-    "coding": "工程与编程",
-    "programming": "工程与编程",
-    "编程": "工程与编程",
-    "程序设计": "工程与编程",
+    "推理悬疑": "推理",
+    "detective": "推理",
+    "侦探": "推理",
+    "推理小说": "推理",
+    "动物小说": "动物故事",
+    "幽默故事": "幽默",
+    "幽默搞笑": "幽默",
+    "搞笑": "幽默",
+    # 非虚构学科归并
+    "哲学思辨": "哲学",
+    "哲学伦理": "哲学",
+    "伦理学": "伦理",
+    "心理": "心理学",
+    "心理与社交": "心理学",
+    "psychology & social": "心理学",
+    "政治学": "政治",
+    "社会学": "社会",
+    "经济学": "经济",
+    "经管": "经济",
+    "管理": "商业",
+    "management": "商业",
+    "finance": "商业",
+    "商业与管理": "商业",
+    "经济与商业": "经济",
+    "历史人文": "历史",
+    "history & humanities": "历史",
+    "人物传记": "传记",
+    "天文学": "天文",
+    "宇宙": "天文",
+    "天文地理": "地理",
+    "生物学": "生物",
+    "生命科学": "生物",
+    "life sciences": "生物",
+    "science": "科普",
+    "科普百科": "科普",
+    "计算机科学": "计算机",
+    "编程": "计算机",
+    "程序设计": "计算机",
+    "coding": "计算机",
+    "programming": "计算机",
+    "工程技术": "工程",
+    "工程与编程": "工程",
+    "艺术审美": "艺术",
+    "视觉艺术": "艺术",
+    "美术": "艺术",
+    "art & aesthetics": "艺术",
+    "visual arts": "艺术",
+    "运动健康": "运动",
+    # 常用开放主题归并
     "python": "Python",
     "py": "Python",
     "ai": "人工智能",
@@ -420,21 +501,9 @@ _EXTRA_SYNONYMS: dict[str, str] = {
     "机器学习": "人工智能",
     "深度学习": "人工智能",
     "软件开发": "软件工程",
-    "psychology": "心理与社交",
-    "心理学": "心理与社交",
-    "history": "历史人文",
-    "历史": "历史人文",
-    "传记": "人物传记",
-    "business": "商业与管理",
-    "finance": "商业与管理",
-    "商业": "商业与管理",
-    "literature": "现实与经典文学",
-    "文学": "现实与经典文学",
+    "架构": "系统架构",
     "classic": "IB经典书单",
     "经典": "IB经典书单",
-    "philosophy": "哲学思辨",
-    "哲学": "哲学思辨",
-    "science": "生命科学",
     "self-help": "自我管理",
     "自我成长": "自我管理",
     "个人成长": "自我管理",
@@ -492,10 +561,7 @@ def parse_lexile(raw: str | None) -> LexileInfo | None:
         return None
     prefix = (match.group(1) or "").upper()
     digits = match.group(2)
-    has_l = bool(match.group(3))
     if not digits and prefix != "BR":
-        return None
-    if not prefix and not has_l and not digits:
         return None
     num = int(digits) if digits else 0
     measure = -num if prefix == "BR" and num > 0 else num
@@ -555,28 +621,32 @@ def max_allowed_advisory_severity(
 # 低年级趣味图标映射（中英双语徽章）
 _JUNIOR_BADGE_MAPPING: dict[str, str] = {
     "轻松爆笑": "😂 爆笑开心(Laugh Out Loud)",
-    "幽默搞笑": "😂 爆笑开心(Laugh Out Loud)",
-    "奇幻魔法": "✨ 魔法奇幻(Magic & Fantasy)",
-    "硬核科幻": "🚀 太空科创(Space & Sci-Fi)",
-    "太空歌剧": "🚀 星际探险(Galactic Adventure)",
-    "天文地理": "🌍 宇宙地理(Space & Earth)",
-    "推理悬疑": "🕵️ 解谜小侦探(Mystery Detective)",
+    "幽默": "😂 爆笑开心(Laugh Out Loud)",
+    "奇幻": "✨ 魔法奇幻(Magic & Fantasy)",
+    "科幻": "🚀 太空科创(Space & Sci-Fi)",
+    "天文": "🌍 宇宙探索(Space & Astronomy)",
+    "地理": "🗺️ 地理风物(Geography)",
+    "推理": "🕵️ 解谜小侦探(Mystery Detective)",
+    "悬疑": "🕵️ 解谜小侦探(Mystery Detective)",
     "悬疑烧脑": "🕵️ 解谜小侦探(Mystery Detective)",
-    "动物小说": "🐾 动物伙伴(Animal Friends)",
+    "动物故事": "🐾 动物伙伴(Animal Friends)",
     "动物拟人主角": "🐾 动物伙伴(Animal Friends)",
     "图像小说/漫画": "🎨 趣味漫画(Fun Comics)",
     "图画书": "🖼️ 精美绘本(Picture Book)",
     "无字绘本": "🖼️ 创意无字书(Wordless Book)",
     "科普百科图鉴": "💡 好奇大百科(Curious Facts)",
-    "工程与编程": "🤖 创客与编程(Maker & Coding)",
-    "生命科学": "🔬 生命奥秘(Life Science)",
+    "科普": "💡 好奇大百科(Curious Facts)",
+    "计算机": "🤖 编程与科技(Coding & Tech)",
+    "工程": "⚙️ 创客与工程(Maker & Engineering)",
+    "生物": "🔬 生命奥秘(Biology)",
+    "生态": "🌱 生态自然(Ecology)",
     "温暖治愈": "💖 温暖治愈(Heartwarming)",
     "热血燃向": "🔥 热血成长(Inspiring)",
     "紧张刺激": "🧭 刺激历险(Thrilling Adventure)",
     "快节奏强情节": "⚡ 一口气读完(Page-Turner)",
-    "历史人文": "🏛️ 穿越历史(Time Travel History)",
+    "历史": "🏛️ 穿越历史(Time Travel History)",
     "历史小说": "🏛️ 穿越历史(Time Travel History)",
-    "人物传记": "🌟 榜样故事(Inspiring Lives)",
+    "传记": "🌟 榜样故事(Inspiring Lives)",
     "共享地球": "🌱 地球小卫士(Planet Guardian)",
     "懂得关爱": "🤝 友善关爱(Caring)",
     "探究者": "🔍 小小探究家(Young Inquirer)",
@@ -610,7 +680,7 @@ def format_junior_badges(book: Book, max_badges: int = 5) -> list[str]:
 
 
 def format_academic_summary(book: Book) -> str:
-    """生成面向 DP 学生与教师的多维课程与分级专业摘要（标签中英双语）。"""
+    """生成面向高年级学生与教师的分级与课程映射专业摘要（标签中英双语）。"""
     parts: list[str] = []
     levels = "/".join(book.readability.interest_levels) or "全学段"
     diff_items = [
@@ -653,7 +723,7 @@ def format_academic_summary(book: Book) -> str:
 
 
 def export_taxonomy_json_schema() -> dict[str, Any]:
-    """导出完整的六维受控词表 + 开放标签 JSON Schema，供大模型批量冷启动打标与 LMS 对接使用。"""
+    """导出受控主题词表、分级属性与可选 IB 映射的 JSON Schema。"""
 
     def _arr(key: str) -> dict[str, Any]:
         return {
@@ -666,13 +736,26 @@ def export_taxonomy_json_schema() -> dict[str, Any]:
 
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "title": "CurioIBK12BookTagSchema",
-        "description": "IB K-12 图书馆六维图书标签建模与 AI 自动打标受控词表 Schema",
+        "title": "CurioBookTagSchema",
+        "description": "Curio 图书馆简洁正交主题受控词表、分级属性与可选 IB 课程映射 Schema",
         "type": "object",
         "properties": {
+            "subjects": {
+                "type": "object",
+                "description": "核心主题（受控正交学科/体裁）与可复用开放主题词（每书最多5个标签）",
+                "properties": {
+                    "fiction_type": _opt("fiction_type"),
+                    "genres": _arr("genres"),
+                    "micro_topics": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "可选 0~2 个可跨书复用的简洁名词性主题词（不含“与”）",
+                    },
+                },
+            },
             "readability": {
                 "type": "object",
-                "description": "维度一：读者适读与安全分级（硬过滤护栏）",
+                "description": "适读与安全分级",
                 "properties": {
                     "interest_levels": _arr("interest_levels"),
                     "lexile": {
@@ -685,31 +768,13 @@ def export_taxonomy_json_schema() -> dict[str, Any]:
                     "content_advisory": {
                         "type": "string",
                         "enum": list(CONTENT_ADVISORY_LEVELS),
-                        "description": "安全一票否决项，建议人工复核",
                     },
                 },
                 "required": ["interest_levels", "content_advisory"],
             },
-            "ib": {
-                "type": "object",
-                "description": "维度二：IB 课程与育人框架映射",
-                "properties": {
-                    "pyp_themes": _arr("pyp_themes"),
-                    "pyp_concepts": _arr("pyp_concepts"),
-                    "myp_global_contexts": _arr("myp_global_contexts"),
-                    "myp_projects": _arr("myp_projects"),
-                    "dp_subjects": _arr("dp_subjects"),
-                    "tok_connections": _arr("tok_connections"),
-                    "ee_depth": _opt("ee_depth"),
-                    "dp_lang_a": _arr("dp_lang_a"),
-                    "learner_profile": _arr("learner_profile"),
-                    "atl_skills": _arr("atl_skills"),
-                    "cultural_perspectives": _arr("cultural_perspectives"),
-                },
-            },
             "format_info": {
                 "type": "object",
-                "description": "维度三：文献形态与阅读负荷（含系列连贯属性）",
+                "description": "文献形态与阅读负荷",
                 "properties": {
                     "edition_type": {
                         "type": "string",
@@ -730,22 +795,9 @@ def export_taxonomy_json_schema() -> dict[str, Any]:
                     "series_sequential": {"type": "boolean"},
                 },
             },
-            "subjects": {
-                "type": "object",
-                "description": "维度四：内容题材（受控二级体裁）与细粒度母题（开放微主题）",
-                "properties": {
-                    "fiction_type": _opt("fiction_type"),
-                    "genres": _arr("genres"),
-                    "micro_topics": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "开放标签：具体探究微主题，配合语义向量检索",
-                    },
-                },
-            },
             "experience": {
                 "type": "object",
-                "description": "维度五：阅读体验与情绪基调",
+                "description": "阅读体验与情绪基调",
                 "properties": {
                     "moods": _arr("moods"),
                     "pacing_styles": _arr("pacing_styles"),
@@ -754,18 +806,31 @@ def export_taxonomy_json_schema() -> dict[str, Any]:
             },
             "operations": {
                 "type": "object",
-                "description": "维度六：校本场景与动态运营标签",
+                "description": "校本场景与运营属性",
                 "properties": {
                     "scenarios": _arr("scenarios"),
                     "awards": _arr("awards"),
-                    "campus_tags": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "校本动态书单与运营标签，建议人工复核绑定",
-                    },
+                    "campus_tags": {"type": "array", "items": {"type": "string"}},
                     "borrow_count": {"type": "integer", "minimum": 0},
                 },
             },
+            "ib": {
+                "type": "object",
+                "description": "可选 IB 课程映射（按学段互斥，不混入关键词标签）",
+                "properties": {
+                    "pyp_themes": _arr("pyp_themes"),
+                    "pyp_concepts": _arr("pyp_concepts"),
+                    "myp_global_contexts": _arr("myp_global_contexts"),
+                    "myp_projects": _arr("myp_projects"),
+                    "dp_subjects": _arr("dp_subjects"),
+                    "tok_connections": _arr("tok_connections"),
+                    "ee_depth": _opt("ee_depth"),
+                    "dp_lang_a": _arr("dp_lang_a"),
+                    "learner_profile": _arr("learner_profile"),
+                    "atl_skills": _arr("atl_skills"),
+                    "cultural_perspectives": _arr("cultural_perspectives"),
+                },
+            },
         },
-        "required": ["readability", "ib", "format_info", "subjects", "experience", "operations"],
+        "required": ["subjects", "readability", "format_info"],
     }

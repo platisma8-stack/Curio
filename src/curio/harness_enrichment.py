@@ -38,9 +38,11 @@ from pydantic_ai.capabilities import (
     WebSearch,
 )
 from pydantic_ai.messages import (
+    BaseToolCallPart,
     ModelMessage,
     ModelRequest,
     ModelResponse,
+    NativeToolCallPart,
     ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
@@ -61,19 +63,12 @@ from curio.enrichment import (
     DEFAULT_NEGATIVE_CACHE_TTL_SECONDS,
     DEFAULT_USER_AGENT,
     MIN_DESCRIPTION_LENGTH,
-    AppleBooksProvider,
-    BaiduBaikeProvider,
     BookLookupQuery,
     BookMetadataFetcher,
-    DoubanIsbnProvider,
     EnrichedMetadata,
-    GoogleBooksProvider,
     HttpGetJson,
     HttpProbeRecord,
-    InternetArchiveProvider,
     MetadataProvider,
-    OpenLibraryProvider,
-    WikipediaProvider,
     sanitize_description,
     titles_match,
 )
@@ -81,13 +76,13 @@ from curio.models import Book
 from curio.taxonomy import derive_length_bucket
 
 DEFAULT_HARNESS_INSTRUCTIONS = """\
-你是 Curio（奇阅）IB K-12 图书馆的线上书目简介提取助手。
+你是 Curio（奇阅）图书馆的线上书目简介提取助手。
 你必须严格遵循以下规则：
 1. 强制通过线上图书数据库工具获取真实书籍简介，严禁凭记忆编造或臆测简介。
 2. 检索顺序遵循「ISBN 精确查询优先 → 书名+作者模糊兜底」：
    - 中文书（ISBN 以 9787 开头或书名/作者含中文）：ISBN 阶段优先调用已注册中文书目源与豆瓣 ISBN 工具，再尝试 Google Books / Apple Books / Open Library / Internet Archive；模糊兜底优先调用百度百科图书词条、Google Books、Apple Books 与 Wikipedia。
    - 英文/外文书：ISBN 阶段依次调用 Google Books、Apple Books、Internet Archive、Open Library 与豆瓣 ISBN；模糊兜底依次调用 Apple Books、Google Books、Open Library 与 Wikipedia（含消歧搜索）。
-3. 模糊检索返回结果时必须核对书名匹配，宁可返回 found=false，也绝不张冠李戴。
+3. 模糊检索命中同作者且主书名一致的其他版次/出版社重印本（如经典名著或名家作品选集）时，应直接采用其真实书目简介用于主题打标，优先选用书名精确匹配、内容通用的版本，不要仅因版次、出版年或出版社不同而弃用；仅拒绝不同作品或不同作者的错配。
 4. 返回结构化结果时，提供净化后的纯文本简介、命中的数据源名称、匹配书名以及可获取的页数与出版年份。
 """
 
@@ -174,7 +169,7 @@ class HarnessBookMetadata(BaseModel):
 
 @dataclass(frozen=True)
 class HarnessLookupTrace:
-    """单次 Harness 检索的完整审计追踪结果（含输出、调用的线上工具、HTTP 探针与耗时）。"""
+    """单次 Harness 检索的完整审计追踪结果（含输出、调用的线上工具、命中工具、HTTP 探针与耗时）。"""
 
     query: BookLookupQuery
     output: HarnessBookMetadata
@@ -185,19 +180,22 @@ class HarnessLookupTrace:
     from_cache: bool = False
     probes: tuple[HttpProbeRecord, ...] = ()
     elapsed_ms: float = 0.0
+    tool_hits: tuple[str, ...] = ()
 
     def failure_summary(self) -> str:
         """提炼简短可读的失败诊断摘要，供 CLI 与审计日志展示。"""
         if self.metadata is not None:
             return ""
+        if self.tool_hits:
+            return f"rejected_by_model(hits={','.join(dict.fromkeys(self.tool_hits))})"
         if not self.probes:
             return "no_online_probes"
         seen: dict[str, str] = {}
         for p in self.probes:
-            if p.provider not in seen or seen[p.provider] == "ok":
-                seen[p.provider] = p.status
-        parts = [f"{prov}={st}" for prov, st in seen.items()]
-        return ", ".join(parts[:4])
+            status = "no_desc" if p.status == "ok" else p.status
+            if p.provider not in seen or seen[p.provider] == "no_desc":
+                seen[p.provider] = status
+        return ", ".join(f"{prov}={st}" for prov, st in seen.items())
 
     def to_audit_dict(self) -> dict[str, Any]:
         return {
@@ -219,6 +217,7 @@ class HarnessLookupTrace:
             "matched_title": self.metadata.matched_title if self.metadata else None,
             "description_length": len(self.metadata.description) if self.metadata else 0,
             "tools_called": list(self.tools_called),
+            "tool_hits": list(self.tool_hits),
             "elapsed_ms": round(self.elapsed_ms, 1),
             "failure_summary": self.failure_summary() or None,
             "probes": [p.to_dict() for p in self.probes],
@@ -230,17 +229,9 @@ class BookHarnessDeps:
     """注入到 Pydantic AI Agent 运行上下文的依赖对象。"""
 
     query: BookLookupQuery
-    http_get: HttpGetJson
-    douban_provider: DoubanIsbnProvider
-    baidu_baike_provider: BaiduBaikeProvider
-    apple_books_provider: AppleBooksProvider
-    internet_archive_provider: InternetArchiveProvider
-    google_provider: GoogleBooksProvider
-    open_library_provider: OpenLibraryProvider
-    wikipedia_provider: WikipediaProvider | None
-    chinese_providers: tuple[MetadataProvider, ...] = ()
-    extra_providers: tuple[MetadataProvider, ...] = ()
+    fetcher: BookMetadataFetcher
     online_tools_called: list[str] = field(default_factory=list)
+    tool_hits: list[str] = field(default_factory=list)
     isbn_hit_found: bool = False
 
 
@@ -258,19 +249,13 @@ def _metadata_to_tool_payload(meta: EnrichedMetadata | None) -> dict[str, Any]:
     }
 
 
-def _record_tool_call(ctx: RunContext[BookHarnessDeps], tool_name: str, *, is_isbn_hit: bool = False) -> None:
-    ctx.deps.online_tools_called.append(tool_name)
-    if is_isbn_hit:
-        ctx.deps.isbn_hit_found = True
-
-
 def _has_online_tool_evidence(ctx: RunContext[BookHarnessDeps]) -> bool:
     if ctx.deps.online_tools_called:
         return True
     for message in ctx.messages:
         if isinstance(message, ModelResponse):
             for part in message.parts:
-                if isinstance(part, ToolCallPart) and part.tool_name in _ONLINE_DB_TOOL_NAMES:
+                if isinstance(part, BaseToolCallPart) and part.tool_name in _ONLINE_DB_TOOL_NAMES:
                     return True
     return False
 
@@ -325,34 +310,49 @@ def _validate_book_metadata_output(
 # ==================== 线上图书数据库 Tools（供 Harness Agent 调用） ====================
 
 
-def query_chinese_book_sources(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
-    """查询已注册的中文书目数据源（如国图/CALIS SRU 或国内商业 ISBN 接口）。"""
-    _record_tool_call(ctx, "query_chinese_book_sources")
+def _run_provider_tool(
+    ctx: RunContext[BookHarnessDeps],
+    tool_name: str,
+    providers: MetadataProvider | Sequence[MetadataProvider] | None,
+    *,
+    stage: str,
+    isbn: str | None = None,
+    title: str = "",
+    author: str = "",
+) -> dict[str, Any]:
+    ctx.deps.online_tools_called.append(tool_name)
+    if not providers:
+        return {"found": False}
+    provider_list = (providers,) if not isinstance(providers, Sequence) else providers
     sub_query = BookLookupQuery.from_raw(
-        title=ctx.deps.query.raw_title,
-        author=ctx.deps.query.raw_author,
-        isbn=isbn or ctx.deps.query.isbn,
+        title=title or ctx.deps.query.raw_title,
+        author=author or ctx.deps.query.raw_author,
+        isbn=isbn,
     )
-    for provider in ctx.deps.chinese_providers:
-        meta = provider.lookup(sub_query, stage="isbn", http_get=ctx.deps.http_get)
+    for provider in provider_list:
+        meta = provider.lookup(sub_query, stage=stage, http_get=ctx.deps.fetcher._http_get_json)
         if meta is not None:
-            ctx.deps.isbn_hit_found = True
+            ctx.deps.tool_hits.append(tool_name)
+            if stage == "isbn":
+                ctx.deps.isbn_hit_found = True
             return _metadata_to_tool_payload(meta)
     return {"found": False}
 
 
+def query_chinese_book_sources(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
+    """查询已注册的中文书目数据源（如国图/CALIS SRU 或国内商业 ISBN 接口）。"""
+    return _run_provider_tool(
+        ctx, "query_chinese_book_sources", ctx.deps.fetcher._chinese_providers,
+        stage="isbn", isbn=isbn or ctx.deps.query.isbn,
+    )
+
+
 def query_douban_by_isbn(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
     """按精确 ISBN 访问豆瓣公开图书页提取内容简介、页数与出版年份。"""
-    _record_tool_call(ctx, "query_douban_by_isbn")
-    sub_query = BookLookupQuery.from_raw(
-        title=ctx.deps.query.raw_title,
-        author=ctx.deps.query.raw_author,
-        isbn=isbn or ctx.deps.query.isbn,
+    return _run_provider_tool(
+        ctx, "query_douban_by_isbn", ctx.deps.fetcher._douban,
+        stage="isbn", isbn=isbn or ctx.deps.query.isbn,
     )
-    meta = ctx.deps.douban_provider.lookup(sub_query, stage="isbn", http_get=ctx.deps.http_get)
-    if meta is not None:
-        ctx.deps.isbn_hit_found = True
-    return _metadata_to_tool_payload(meta)
 
 
 def query_baidu_baike(
@@ -361,16 +361,10 @@ def query_baidu_baike(
     author: str = "",
 ) -> dict[str, Any]:
     """通过百度百科开放 API 查询中文图书词条摘要（内置图书属性与书名核验）。"""
-    _record_tool_call(ctx, "query_baidu_baike")
-    sub_query = BookLookupQuery.from_raw(
-        title=title or ctx.deps.query.raw_title,
-        author=author or ctx.deps.query.raw_author,
-        isbn=ctx.deps.query.isbn,
+    return _run_provider_tool(
+        ctx, "query_baidu_baike", ctx.deps.fetcher._baidu_baike,
+        stage="title_author", isbn=ctx.deps.query.isbn, title=title, author=author,
     )
-    meta = ctx.deps.baidu_baike_provider.lookup(
-        sub_query, stage="title_author", http_get=ctx.deps.http_get
-    )
-    return _metadata_to_tool_payload(meta)
 
 
 def query_apple_books(
@@ -380,74 +374,35 @@ def query_apple_books(
     author: str = "",
 ) -> dict[str, Any]:
     """通过 Apple Books / iTunes Search API 按 ISBN 或书名+作者检索出版商官方简介。"""
-    _record_tool_call(ctx, "query_apple_books")
-    if isbn:
-        sub_query = BookLookupQuery.from_raw(
-            title=title or ctx.deps.query.raw_title,
-            author=author or ctx.deps.query.raw_author,
-            isbn=isbn,
-        )
-        meta = ctx.deps.apple_books_provider.lookup(
-            sub_query, stage="isbn", http_get=ctx.deps.http_get
-        )
-        if meta is not None:
-            ctx.deps.isbn_hit_found = True
-            return _metadata_to_tool_payload(meta)
-        return {"found": False}
-
-    sub_query = BookLookupQuery.from_raw(
-        title=title or ctx.deps.query.raw_title,
-        author=author or ctx.deps.query.raw_author,
-        isbn=None,
+    return _run_provider_tool(
+        ctx, "query_apple_books", ctx.deps.fetcher._apple_books,
+        stage="isbn" if isbn else "title_author",
+        isbn=isbn or None, title=title, author=author,
     )
-    meta = ctx.deps.apple_books_provider.lookup(
-        sub_query, stage="title_author", http_get=ctx.deps.http_get
-    )
-    return _metadata_to_tool_payload(meta)
 
 
 def query_internet_archive_by_isbn(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
     """按精确 ISBN 查询 Internet Archive 书目库提取书籍简介与分类主题。"""
-    _record_tool_call(ctx, "query_internet_archive_by_isbn")
-    sub_query = BookLookupQuery.from_raw(
-        title=ctx.deps.query.raw_title,
-        author=ctx.deps.query.raw_author,
-        isbn=isbn or ctx.deps.query.isbn,
+    return _run_provider_tool(
+        ctx, "query_internet_archive_by_isbn", ctx.deps.fetcher._internet_archive,
+        stage="isbn", isbn=isbn or ctx.deps.query.isbn,
     )
-    meta = ctx.deps.internet_archive_provider.lookup(
-        sub_query, stage="isbn", http_get=ctx.deps.http_get
-    )
-    if meta is not None:
-        ctx.deps.isbn_hit_found = True
-    return _metadata_to_tool_payload(meta)
 
 
 def query_google_books_by_isbn(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
     """按归一化后的 ISBN 精确查询 Google Books API v1 获取书籍简介、页数与出版年。"""
-    _record_tool_call(ctx, "query_google_books_by_isbn")
-    sub_query = BookLookupQuery.from_raw(
-        title=ctx.deps.query.raw_title,
-        author=ctx.deps.query.raw_author,
-        isbn=isbn or ctx.deps.query.isbn,
+    return _run_provider_tool(
+        ctx, "query_google_books_by_isbn", ctx.deps.fetcher._google,
+        stage="isbn", isbn=isbn or ctx.deps.query.isbn,
     )
-    meta = ctx.deps.google_provider.lookup(sub_query, stage="isbn", http_get=ctx.deps.http_get)
-    if meta is not None:
-        ctx.deps.isbn_hit_found = True
-    return _metadata_to_tool_payload(meta)
 
 
 def query_open_library_by_isbn(ctx: RunContext[BookHarnessDeps], isbn: str) -> dict[str, Any]:
     """按 ISBN 查询 Open Library（自动处理 Edition → Work 二次跳转）获取书籍简介。"""
-    _record_tool_call(ctx, "query_open_library_by_isbn")
-    sub_query = BookLookupQuery.from_raw(
-        title=ctx.deps.query.raw_title,
-        author=ctx.deps.query.raw_author,
-        isbn=isbn or ctx.deps.query.isbn,
+    return _run_provider_tool(
+        ctx, "query_open_library_by_isbn", ctx.deps.fetcher._open_library,
+        stage="isbn", isbn=isbn or ctx.deps.query.isbn,
     )
-    meta = ctx.deps.open_library_provider.lookup(sub_query, stage="isbn", http_get=ctx.deps.http_get)
-    if meta is not None:
-        ctx.deps.isbn_hit_found = True
-    return _metadata_to_tool_payload(meta)
 
 
 def search_google_books(
@@ -456,14 +411,10 @@ def search_google_books(
     author: str = "",
 ) -> dict[str, Any]:
     """按清洗后的书名与作者在 Google Books API 模糊检索（内置书名重合校验）。"""
-    _record_tool_call(ctx, "search_google_books")
-    sub_query = BookLookupQuery.from_raw(
-        title=title or ctx.deps.query.raw_title,
-        author=author or ctx.deps.query.raw_author,
-        isbn=None,
+    return _run_provider_tool(
+        ctx, "search_google_books", ctx.deps.fetcher._google,
+        stage="title_author", title=title, author=author,
     )
-    meta = ctx.deps.google_provider.lookup(sub_query, stage="title_author", http_get=ctx.deps.http_get)
-    return _metadata_to_tool_payload(meta)
 
 
 def search_open_library(
@@ -472,14 +423,10 @@ def search_open_library(
     author: str = "",
 ) -> dict[str, Any]:
     """按书名与作者在 Open Library 检索并跳转至 Work 节点提取书籍简介。"""
-    _record_tool_call(ctx, "search_open_library")
-    sub_query = BookLookupQuery.from_raw(
-        title=title or ctx.deps.query.raw_title,
-        author=author or ctx.deps.query.raw_author,
-        isbn=None,
+    return _run_provider_tool(
+        ctx, "search_open_library", ctx.deps.fetcher._open_library,
+        stage="title_author", title=title, author=author,
     )
-    meta = ctx.deps.open_library_provider.lookup(sub_query, stage="title_author", http_get=ctx.deps.http_get)
-    return _metadata_to_tool_payload(meta)
 
 
 def query_wikipedia_summary(
@@ -488,16 +435,10 @@ def query_wikipedia_summary(
     author: str = "",
 ) -> dict[str, Any]:
     """通过 Wikipedia REST + MediaWiki 搜索 API 兜底获取经典图书梗概。"""
-    _record_tool_call(ctx, "query_wikipedia_summary")
-    if ctx.deps.wikipedia_provider is None:
-        return {"found": False}
-    sub_query = BookLookupQuery.from_raw(
-        title=title or ctx.deps.query.raw_title,
-        author=author or ctx.deps.query.raw_author,
-        isbn=None,
+    return _run_provider_tool(
+        ctx, "query_wikipedia_summary", ctx.deps.fetcher._wikipedia,
+        stage="title_author", title=title, author=author,
     )
-    meta = ctx.deps.wikipedia_provider.lookup(sub_query, stage="title_author", http_get=ctx.deps.http_get)
-    return _metadata_to_tool_payload(meta)
 
 
 def query_extra_book_sources(
@@ -505,14 +446,10 @@ def query_extra_book_sources(
     stage: str = "isbn",
 ) -> dict[str, Any]:
     """查询用户额外注入的自定义书目数据源。"""
-    _record_tool_call(ctx, "query_extra_book_sources")
-    for provider in ctx.deps.extra_providers:
-        meta = provider.lookup(ctx.deps.query, stage=stage, http_get=ctx.deps.http_get)
-        if meta is not None:
-            if stage == "isbn":
-                ctx.deps.isbn_hit_found = True
-            return _metadata_to_tool_payload(meta)
-    return {"found": False}
+    return _run_provider_tool(
+        ctx, "query_extra_book_sources", ctx.deps.fetcher._extra_providers,
+        stage=stage, isbn=ctx.deps.query.isbn,
+    )
 
 
 # ==================== 可复用 Harness Capability 组合 ====================
@@ -935,15 +872,6 @@ class BookMetadataHarness:
             http_get=http_get,
             sleep_func=sleep_func,
         )
-        self._douban = DoubanIsbnProvider()
-        self._baidu_baike = BaiduBaikeProvider()
-        self._apple_books = AppleBooksProvider()
-        self._internet_archive = InternetArchiveProvider()
-        self._google = GoogleBooksProvider(api_key=google_api_key)
-        self._open_library = OpenLibraryProvider()
-        self._wikipedia = WikipediaProvider() if enable_wikipedia else None
-        self._chinese_providers = tuple(chinese_providers)
-        self._extra_providers = tuple(extra_providers)
         _, _, is_external_llm = resolve_harness_model(model)
         self.reasoning_effort = (
             resolve_reasoning_effort(model, reasoning_effort) if is_external_llm else None
@@ -975,9 +903,9 @@ class BookMetadataHarness:
             "author": query.author,
             "alt_authors": list(query.alt_authors),
             "is_chinese": query.is_chinese,
-            "has_chinese_providers": bool(self._chinese_providers),
-            "has_extra_providers": bool(self._extra_providers),
-            "enable_wikipedia": self._wikipedia is not None,
+            "has_chinese_providers": bool(self._transport._chinese_providers),
+            "has_extra_providers": bool(self._transport._extra_providers),
+            "enable_wikipedia": self._transport._wikipedia is not None,
         }
         return (
             "请通过线上图书数据库工具提取以下参考书目的真实书籍简介，并按结构化格式返回。\n"
@@ -1040,34 +968,30 @@ class BookMetadataHarness:
                 )
 
         self._transport.clear_probes()
-        deps = BookHarnessDeps(
-            query=query,
-            http_get=self._transport._http_get_json,
-            douban_provider=self._douban,
-            baidu_baike_provider=self._baidu_baike,
-            apple_books_provider=self._apple_books,
-            internet_archive_provider=self._internet_archive,
-            google_provider=self._google,
-            open_library_provider=self._open_library,
-            wikipedia_provider=self._wikipedia,
-            chinese_providers=self._chinese_providers,
-            extra_providers=self._extra_providers,
-        )
+        deps = BookHarnessDeps(query=query, fetcher=self._transport)
         run_result = self.agent.run_sync(self._build_prompt(query), deps=deps)
         probes = self._transport.take_probes()
         output = run_result.output
         metadata = output.to_enriched_metadata()
         self._transport._write_cache(cache_key, metadata)
+        native_calls = [
+            part.tool_name
+            for msg in run_result.all_messages()
+            if isinstance(msg, ModelResponse)
+            for part in msg.parts
+            if isinstance(part, NativeToolCallPart)
+        ]
         return HarnessLookupTrace(
             query=query,
             output=output,
             metadata=metadata,
-            tools_called=tuple(deps.online_tools_called),
+            tools_called=tuple([*deps.online_tools_called, *native_calls]),
             model_name=self.model_name,
             reasoning_effort=self.reasoning_effort,
             from_cache=False,
             probes=probes,
             elapsed_ms=(time.monotonic() - start) * 1000.0,
+            tool_hits=tuple(deps.tool_hits),
         )
 
     def fetch(

@@ -1,4 +1,4 @@
-"""命令行界面（CLI）：支持 IB K-12 六维图书编目、智能冷启动打标、多角色视图与安全分级推荐。"""
+"""命令行界面（CLI）：支持图书编目、自动主题打标、多角色视图与安全分级推荐。"""
 
 from __future__ import annotations
 
@@ -166,7 +166,7 @@ def cmd_tags(repo: LibraryRepository, args: argparse.Namespace) -> int:
     books = repo.list_books()
     if args.by_dimension:
         dim_stats = BookTagger.dimension_statistics(books)
-        print("IB K-12 六大核心维度标签统计：")
+        print("分维度标签统计：")
         for dim_key, title in DIMENSION_LABELS.items():
             entries = dim_stats.get(dim_key, [])
             print(f"\n【{title}】")
@@ -209,7 +209,7 @@ def cmd_schema(_repo: LibraryRepository, args: argparse.Namespace) -> int:
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(rendered + "\n", encoding="utf-8")
-        print(f"已导出 IB K-12 六维标签 JSON Schema 至: {args.output}")
+        print(f"已导出标签体系 JSON Schema 至: {args.output}")
     else:
         print(rendered)
     return 0
@@ -567,6 +567,8 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
             google_api_key=args.google_api_key,
             write_description_column=write_desc_col,
             require_online_description=args.strict_online,
+            include_ib_mapping=args.include_ib_mapping,
+            ib_column=args.ib_column,
             audit_log_path=args.audit_log,
         )
     except (FileNotFoundError, LookupError, ValueError, OSError) as exc:
@@ -721,7 +723,7 @@ def _add_harness_arguments(parser: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="curio",
-        description="Curio（奇阅）：IB K-12 图书馆六维打标签与安全分级推荐系统 CLI",
+        description="Curio（奇阅）：双语图书馆主题打标与安全分级推荐系统 CLI",
     )
     parser.add_argument(
         "--db",
@@ -740,18 +742,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_tags.add_argument(
         "--by-dimension",
         action="store_true",
-        help="按 IB K-12 六大核心维度分组统计",
+        help="按结构化维度分组统计",
     )
     p_tags.set_defaults(func=cmd_tags)
 
     p_readers = sub.add_parser("readers", help="查看已注册 K-12 学生与教师画像")
     p_readers.set_defaults(func=cmd_readers)
 
-    p_schema = sub.add_parser("schema", help="导出六维受控词表与开放标签 JSON Schema")
+    p_schema = sub.add_parser("schema", help="导出受控主题词表与可选 IB 映射 JSON Schema")
     p_schema.add_argument("--output", type=Path, help="输出 JSON Schema 文件路径")
     p_schema.set_defaults(func=cmd_schema)
 
-    p_add = sub.add_parser("add-book", help="录入新书并支持六维编目与自动打标")
+    p_add = sub.add_parser("add-book", help="录入新书并支持主题编目与自动打标")
     p_add.add_argument("--id", help="自定义图书 ID（默认自动递增）")
     p_add.add_argument("--title", required=True, help="书名")
     p_add.add_argument("--author", required=True, help="作者")
@@ -772,7 +774,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--dp-subjects", help="DP 对应学科，逗号分隔")
     p_add.add_argument("--micro-topics", help="细粒度开放探究母题，逗号分隔")
     p_add.add_argument("--tags", help="附加标签，逗号分隔（支持中英同义词自动归入对应维度）")
-    p_add.add_argument("--auto-tag", action="store_true", help="自动推断六维标签与护栏提醒")
+    p_add.add_argument("--auto-tag", action="store_true", help="自动推断主题标签与安全护栏提醒")
     p_add.add_argument(
         "--fetch-description",
         "--enrich",
@@ -800,9 +802,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_tag.add_argument("--campus-tags", help="追加校本动态运营书单标签，逗号分隔")
     p_tag.set_defaults(func=cmd_tag)
 
-    p_auto = sub.add_parser("auto-tag", help="自动为单本或全馆图书生成六维标签建议")
+    p_auto = sub.add_parser("auto-tag", help="自动为单本或全馆图书生成主题标签建议")
     p_auto.add_argument("--book", dest="book_id", help="指定图书 ID（不填则扫描全馆）")
-    p_auto.add_argument("--max-tags", type=int, default=6, help="每本书最多建议标签数")
+    p_auto.add_argument("--max-tags", type=int, default=5, help="每本书最多建议标签数")
     p_auto.add_argument("--min-score", type=float, default=0.3, help="最低置信度阈值")
     p_auto.add_argument("--overwrite", action="store_true", help="覆盖原有标签而非增量追加")
     p_auto.add_argument("--apply", action="store_true", help="将建议写入书库文件")
@@ -828,7 +830,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rate.add_argument("--score", type=float, required=True, help="评分（1.0~5.0）")
     p_rate.set_defaults(func=cmd_rate)
 
-    p_rec = sub.add_parser("recommend", help="生成 IB K-12 安全分级图书推荐")
+    p_rec = sub.add_parser("recommend", help="生成安全分级图书推荐")
     p_rec.add_argument("--user", help="为指定读者生成个性化混合推荐")
     p_rec.add_argument("--book", help="基于指定书籍推荐相似或同系列递进图书")
     p_rec.add_argument("--tags", help="基于兴趣/IB课程/微主题标签推荐，逗号分隔")
@@ -836,7 +838,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_filter_arguments(p_rec)
     p_rec.set_defaults(func=cmd_recommend)
 
-    p_demo = sub.add_parser("demo", help="运行完整的 IB K-12 打标签、安全护栏与分角色推荐演示")
+    p_demo = sub.add_parser("demo", help="运行完整的打标签、安全护栏与分角色推荐演示")
     p_demo.set_defaults(func=cmd_demo)
 
     p_excel = sub.add_parser(
@@ -867,7 +869,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="标签列展示格式：flat(逗号分隔) / grouped(按维度分组) / junior(低年级趣味图标)",
     )
     p_excel.add_argument("--separator", default=", ", help="flat/junior 模式下的标签分隔符（默认: ', '）")
-    p_excel.add_argument("--max-tags", type=int, default=8, help="每本书最多输出标签数（默认: 8）")
+    p_excel.add_argument("--max-tags", type=int, default=5, help="每本书最多输出标签数（默认: 5）")
     p_excel.add_argument("--min-score", type=float, default=0.25, help="自动打标最低置信度阈值（默认: 0.25）")
     p_excel.add_argument(
         "--no-corpus",
@@ -902,6 +904,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--description-column",
         default="内容简介",
         help="配合 --write-description 使用的简介列表头名称（默认: 内容简介）",
+    )
+    p_excel.add_argument(
+        "--include-ib-mapping",
+        action="store_true",
+        help="可选：额外输出独立的 IB 课程映射列（按学段互斥，不混入关键词标签列）",
+    )
+    p_excel.add_argument(
+        "--ib-column",
+        default="IB课程映射",
+        help="配合 --include-ib-mapping 使用的列名（默认: IB课程映射）",
     )
     p_excel.add_argument(
         "--audit-log",

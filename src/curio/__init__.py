@@ -1,4 +1,4 @@
-"""Curio（奇阅）：面向 IB K-12 图书馆的多维图书打标签与分级推荐系统。"""
+"""Curio（奇阅）：面向双语图书馆的正交主题打标与分级推荐系统。"""
 
 from curio.models import (
     Book,
@@ -65,10 +65,15 @@ from curio.tagging import (
     ControlledTag,
     OpenTopic,
     create_book_tagging_agent,
+    fold_redundant_tags,
+    tags_conflict,
+    validate_open_topic,
 )
 from curio.taxonomy import (
     CONTROLLED_VOCABULARIES,
     DIMENSION_LABELS,
+    MAX_BOOK_TAGS,
+    SIMILAR_TAG_GROUPS,
     TAG_EN,
     export_taxonomy_json_schema,
     format_academic_summary,
@@ -94,6 +99,9 @@ __all__ = [
     "ControlledTag",
     "OpenTopic",
     "create_book_tagging_agent",
+    "fold_redundant_tags",
+    "tags_conflict",
+    "validate_open_topic",
     "BookTagger",
     "BookRecommender",
     "LibraryRepository",
@@ -136,6 +144,8 @@ __all__ = [
     "sanitize_description",
     "CONTROLLED_VOCABULARIES",
     "DIMENSION_LABELS",
+    "MAX_BOOK_TAGS",
+    "SIMILAR_TAG_GROUPS",
     "TAG_EN",
     "export_taxonomy_json_schema",
     "format_academic_summary",

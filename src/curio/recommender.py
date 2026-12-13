@@ -1,4 +1,4 @@
-"""IB K-12 多维图书推荐引擎：支持安全分级硬护栏、i+1语言进阶、丛书连贯续推、IB课程检索与沧海遗珠盘活。"""
+"""多维图书推荐引擎：支持安全分级硬护栏、i+1语言进阶、丛书连贯续推、可选 IB 课程检索与沧海遗珠盘活。"""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from curio.text_utils import (
 
 
 class BookRecommender:
-    """面向 IB K-12 图书馆的多策略安全推荐引擎。"""
+    """面向双语图书馆的多策略安全推荐引擎。"""
 
     def __init__(
         self,
@@ -620,7 +620,7 @@ class BookRecommender:
         reading_fit_weight: float = 0.15,
         popularity_weight: float = 0.10,
     ) -> list[Recommendation]:
-        """为读者生成个性化混合推荐（安全护栏 + 六维内容画像 + 协同过滤 + i+1分级 + 系列续推）。"""
+        """为读者生成个性化混合推荐（安全护栏 + 多维内容画像 + 协同过滤 + i+1分级 + 系列续推）。"""
         profile_obj = reader or self.readers.get(user_id)
         user_history = self._user_ratings.get(user_id, {})
 

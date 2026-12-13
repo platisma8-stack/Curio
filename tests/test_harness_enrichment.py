@@ -12,21 +12,33 @@ from typing import Any
 import unittest
 from unittest.mock import patch
 
-from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart, ToolReturnPart
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    NativeToolCallPart,
+    RetryPromptPart,
+    ToolCallPart,
+    ToolReturnPart,
+)
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from curio.cli import main as cli_main
 from curio.enrichment import BookLookupQuery, BookMetadataFetcher, EnrichedMetadata
 from curio.excel import create_xlsx, read_xlsx, tag_excel_books
 from curio.harness_enrichment import (
+    DEFAULT_HARNESS_INSTRUCTIONS,
     BookDatabaseCapability,
     BookMetadataHarness,
+    HarnessBookMetadata,
+    HarnessLookupTrace,
     build_model_settings,
     create_book_enrichment_agent,
     load_curio_env,
     resolve_harness_model,
     resolve_reasoning_effort,
 )
+from curio.enrichment import HttpProbeRecord
 
 
 class _DummyCNProvider:
@@ -444,7 +456,7 @@ class TestBookMetadataHarness(unittest.TestCase):
                 self.assertEqual(res.audit_log_path, excel_audit)
                 self.assertEqual(res.entries[0].description_source, "google_books")
                 self.assertTrue(
-                    {"共享地球(Sharing the Planet)", "计算机科学(Computer Science)"}
+                    {"生态(Ecology)", "计算机(Computer Science)"}
                     & set(res.entries[0].tags)
                 )
                 sheet = read_xlsx(out_xlsx)
@@ -478,6 +490,86 @@ class TestBookMetadataHarness(unittest.TestCase):
                 lookup_data = json.loads(lookup_audit.read_text(encoding="utf-8"))
                 self.assertTrue(lookup_data["found"])
                 self.assertEqual(lookup_data["source"], "google_books")
+                self.assertEqual(lookup_data["tool_hits"], ["query_google_books_by_isbn"])
+
+    def test_audit_trace_records_native_calls_tool_hits_and_accurate_failure_summary(self) -> None:
+        """验证模糊检索异版容忍指令、原生 web_search 记录、tool_hits 追踪与完整失败诊断摘要。"""
+        self.assertIn("其他版次", DEFAULT_HARNESS_INSTRUCTIONS)
+
+        def rejecting_model(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+            has_return = any(
+                isinstance(part, ToolReturnPart)
+                for msg in messages
+                if isinstance(msg, ModelRequest)
+                for part in msg.parts
+            )
+            if not has_return:
+                return ModelResponse(
+                    parts=[
+                        ToolCallPart(
+                            tool_name="search_google_books",
+                            args={"title": "冰心经典作品选", "author": "冰心"},
+                        )
+                    ]
+                )
+            return ModelResponse(
+                parts=[
+                    NativeToolCallPart(tool_name="web_search", args={"query": "9787552252095"}),
+                    ToolCallPart(
+                        tool_name=info.output_tools[0].name,
+                        args={"found": False, "description": "", "source": "none"},
+                    ),
+                ]
+            )
+
+        def fake_http(url: str) -> dict[str, Any] | None:
+            if "googleapis.com" in url:
+                return {
+                    "items": [
+                        {
+                            "volumeInfo": {
+                                "title": "冰心经典作品选",
+                                "description": "本书选取了冰心的经典作品，涵盖小说、散文、杂文等文学样式。",
+                            }
+                        }
+                    ]
+                }
+            return None
+
+        model = FunctionModel(rejecting_model, model_name="mock-reject-llm")
+        with BookMetadataHarness(model=model, http_get=fake_http) as harness:
+            trace = harness.lookup_with_trace(
+                title="冰心经典作品选.", author="冰心.", isbn="978-7-55225209-5"
+            )
+
+        self.assertIsNone(trace.metadata)
+        self.assertIn("search_google_books", trace.tools_called)
+        self.assertIn("web_search", trace.tools_called)
+        self.assertEqual(trace.tool_hits, ("search_google_books",))
+        self.assertEqual(trace.failure_summary(), "rejected_by_model(hits=search_google_books)")
+        audit = trace.to_audit_dict()
+        self.assertEqual(audit["tool_hits"], ["search_google_books"])
+        self.assertIn("web_search", audit["tools_called"])
+
+        # 无命中时 failure_summary 不截断且将 HTTP 200 无简介清晰标为 no_desc
+        empty_trace = HarnessLookupTrace(
+            query=BookLookupQuery.from_raw(title="无简介测试书", isbn="9787552252095"),
+            output=HarnessBookMetadata(found=False),
+            metadata=None,
+            tools_called=(),
+            model_name="router",
+            probes=(
+                HttpProbeRecord(provider="douban_isbn", url="u1", status="http_404", status_code=404),
+                HttpProbeRecord(provider="google_books", url="u2", status="ok", status_code=200),
+                HttpProbeRecord(provider="apple_books", url="u3", status="ok", status_code=200),
+                HttpProbeRecord(provider="open_library", url="u4", status="http_404", status_code=404),
+                HttpProbeRecord(provider="internet_archive", url="u5", status="connect_error"),
+            ),
+        )
+        summary = empty_trace.failure_summary()
+        self.assertIn("google_books=no_desc", summary)
+        self.assertIn("internet_archive=connect_error", summary)
+        self.assertNotIn("=ok", summary)
 
 
 if __name__ == "__main__":
