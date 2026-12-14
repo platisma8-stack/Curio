@@ -338,12 +338,31 @@ TAG_EN: dict[str, str] = {
 }
 
 _BILINGUAL_SUFFIX_RE = re.compile(r"\s*\([A-Za-z0-9 &/'\-.,]+\)$")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_SHARED_TAGS = frozenset((*INTEREST_LEVELS, *READING_GRADES, *CONTROLLED_VOCABULARIES["cefr"], "Python"))
 
 
 def format_bilingual_tag(tag: str) -> str:
     """将单个标签格式化为中英双语展示形式（如 '哲学(Philosophy)'）。"""
     en = TAG_EN.get(tag)
     return f"{tag}({en})" if en else tag
+
+
+def split_tag_languages(tag: str) -> tuple[str, str]:
+    """按单个标签拆分中英文；通用代码共用，未翻译的词只放入对应语种。"""
+    tag = tag.strip()
+    if tag in TAG_EN:
+        return tag, TAG_EN[tag]
+    if tag in _SHARED_TAGS:
+        return tag, tag
+    # 开放主题、徽章及词表中自带翻译的标签，也包括 Hi-Lo(高兴趣低难度)。
+    match = re.fullmatch(r"(.+?)\s*[(（](.+)[)）]", tag)
+    if match:
+        left, right = (part.strip() for part in match.groups())
+        left_zh, right_zh = bool(_CJK_RE.search(left)), bool(_CJK_RE.search(right))
+        if left_zh != right_zh:
+            return (left, right) if left_zh else (right, left)
+    return (tag, "") if _CJK_RE.search(tag) else ("", tag)
 
 
 def strip_bilingual_suffix(tag: str) -> str:

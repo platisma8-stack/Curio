@@ -2,14 +2,14 @@
 
 直接基于标准库 `zipfile` 与 `xml.dom.minidom` / `xml.etree.ElementTree` 读写 OOXML（.xlsx），
 在完整保留原始工作簿样式、格式、日期序列号、列宽与其他工作表的前提下，
-在原表最后一列之后追加一列标签列。
+按中英文分列写入书籍简介、标签，并写入适合阅读年级。
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import io
 import json
@@ -41,6 +41,7 @@ from curio.taxonomy import (
     format_bilingual_tag,
     format_junior_badges,
     normalize_interest_level,
+    split_tag_languages,
     strip_bilingual_suffix,
 )
 from curio.usage import TokenUsage
@@ -120,6 +121,8 @@ _COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
         "主题词",
         "备注",
     ),
+    "description_zh": ("中文简介", "description_zh"),
+    "description_en": ("英文简介", "description_en"),
     "isbn": ("isbn", "isbn13", "isbn10", "isbn号", "标准书号"),
     "call_number": (
         "callnumber",
@@ -226,6 +229,10 @@ class ExcelBookTagEntry:
     ib_tags: tuple[str, ...] = ()
     enrichment_usage: TokenUsage = field(default_factory=TokenUsage)
     tagging_usage: TokenUsage = field(default_factory=TokenUsage)
+    description_zh: str = ""
+    description_en: str = ""
+    formatted_tags_zh: str = ""
+    formatted_tags_en: str = ""
 
     @property
     def formatted_reading_grades(self) -> str:
@@ -258,6 +265,10 @@ class ExcelTaggingResult:
     ib_column_letter: str | None = None
     audit_log_path: Path | None = None
     total_usage: TokenUsage = field(default_factory=TokenUsage)
+    tag_column_en: str = "英文标签"
+    column_letter_en: str = ""
+    description_zh_column_letter: str = ""
+    description_en_column_letter: str = ""
 
 
 # ============================================================================
@@ -1213,22 +1224,33 @@ def _format_tags_for_cell(
     book: Book,
     tags: Sequence[str],
     *,
-    tag_format: str = "flat",
-    separator: str = ", ",
+    language: str,
+    tag_format: str,
+    separator: str,
 ) -> str:
+    def render(tag: str) -> str:
+        if language == "both":
+            return format_bilingual_tag(tag)
+        zh, en = split_tag_languages(tag)
+        return zh if language == "zh" else en
+
     if tag_format == "junior":
-        return separator.join(format_junior_badges(book))
+        badges = format_junior_badges(book)
+        if language == "en":
+            # 徽章的图标在中文短语前，英文列也保留相同的图标。
+            return separator.join(f"{badge.split()[0]} {render(badge)}" for badge in badges)
+        return separator.join(map(render, badges))
     if tag_format == "grouped":
         sections = (
-            ("适读", book.readability.interest_levels),
+            ("适读", "Audience", book.readability.interest_levels),
             (
-                "护栏",
+                "护栏", "Advisory",
                 [book.readability.content_advisory]
                 if book.readability.content_advisory != "全龄安全"
                 else [],
             ),
             (
-                "题材",
+                "题材", "Subjects",
                 [
                     *([book.subjects.fiction_type] if book.subjects.fiction_type else []),
                     *book.subjects.genres,
@@ -1236,7 +1258,7 @@ def _format_tags_for_cell(
                 ],
             ),
             (
-                "IB",
+                "IB", "IB",
                 [
                     *book.ib.pyp_themes,
                     *book.ib.myp_global_contexts,
@@ -1246,16 +1268,18 @@ def _format_tags_for_cell(
                     *book.ib.cultural_perspectives,
                 ],
             ),
-            ("体验", [*book.experience.moods, *book.experience.pacing_styles]),
-            ("场景", [*book.operations.scenarios, *book.operations.awards]),
+            ("体验", "Experience", [*book.experience.moods, *book.experience.pacing_styles]),
+            ("场景", "Context", [*book.operations.scenarios, *book.operations.awards]),
         )
-        groups = [
-            f"{label}:{'/'.join(map(format_bilingual_tag, dict.fromkeys(items)))}"
-            for label, items in sections
-            if items
-        ]
-        return " | ".join(groups) if groups else separator.join(tags)
-    return separator.join(tags)
+        groups = []
+        for zh_label, en_label, items in sections:
+            values = "/".join(filter(None, map(render, dict.fromkeys(items))))
+            if values:
+                label = en_label if language == "en" else zh_label
+                groups.append(f"{label}:{values}")
+        if groups:
+            return " | ".join(groups)
+    return separator.join(filter(None, map(render, tags)))
 
 
 def _tag_single_row(
@@ -1280,7 +1304,9 @@ def _tag_single_row(
         title = f"{title}: {subtitle}" if title else subtitle
 
     author = _cell("author")
-    reference_description = _cell("description")
+    existing_zh = _cell("description_zh")
+    existing_en = _cell("description_en")
+    reference_description = _cell("description") or existing_zh or existing_en
     isbn = _cell("isbn") or None
     call_number = _cell("call_number")
     sublocation = _cell("sublocation")
@@ -1375,7 +1401,17 @@ def _tag_single_row(
         min_score=min_score,
         classification_hint=call_cues.classification_hint if tagger.uses_llm else None,
         include_ib=include_ib_mapping,
+        bilingual_descriptions=True,
     )
+    description_zh, description_en = tagger.last_descriptions
+    if not (description_zh or description_en):
+        # 无模型或模型拒答时只保留真实原文，不将同一段文字冒充两种语言。
+        description_zh, description_en = existing_zh, existing_en
+        if description and description not in (existing_zh, existing_en):
+            if _CJK_RE.search(description):
+                description_zh = description
+            elif _LATIN_RE.search(description):
+                description_en = description
     enrichment_usage = trace.usage if trace is not None else TokenUsage()
     tagging_usage = tagger.last_usage
     combined_usage = enrichment_usage + tagging_usage
@@ -1416,6 +1452,8 @@ def _tag_single_row(
         reading_grades=reading_grades,
         needs_review=needs_review,
         description=description,
+        description_zh=description_zh,
+        description_en=description_en,
         description_source=description_source,
         online_lookup_attempted=True,
         diagnostic_summary=diagnostic_summary,
@@ -1462,35 +1500,27 @@ def _finalize_batch_entries(
         raw_keywords = tagger.fold_tags(book.keyword_tags(), max_tags=tag_limit)
         if not raw_keywords and book.subjects.fiction_type:
             raw_keywords = [book.subjects.fiction_type]
-        capped_tags = tuple(format_bilingual_tag(t) for t in raw_keywords[:tag_limit])
-        formatted = _format_tags_for_cell(
-            book,
-            capped_tags,
-            tag_format=tag_format,
-            separator=separator,
-        )
+        keywords = raw_keywords[:tag_limit]
+        capped_tags = tuple(format_bilingual_tag(t) for t in keywords)
+
+        def formatted(language: str) -> str:
+            return _format_tags_for_cell(
+                book, keywords, language=language, tag_format=tag_format, separator=separator
+            )
+
         audit_record = (
             {**stub.audit_record, "tags": list(capped_tags)}
             if stub.audit_record is not None
             else None
         )
         finalized.append(
-            ExcelBookTagEntry(
-                row_number=stub.row_number,
-                title=stub.title,
-                author=stub.author,
+            replace(
+                stub,
                 tags=capped_tags,
-                formatted_tags=formatted,
-                reading_grades=stub.reading_grades,
-                needs_review=stub.needs_review,
-                description=stub.description,
-                description_source=stub.description_source,
-                online_lookup_attempted=stub.online_lookup_attempted,
-                diagnostic_summary=stub.diagnostic_summary,
+                formatted_tags=formatted("both"),
+                formatted_tags_zh=formatted("zh"),
+                formatted_tags_en=formatted("en"),
                 audit_record=audit_record,
-                ib_tags=stub.ib_tags,
-                enrichment_usage=stub.enrichment_usage,
-                tagging_usage=stub.tagging_usage,
             )
         )
     return finalized
@@ -1501,7 +1531,8 @@ def tag_excel_books(
     output_path: str | Path | None = None,
     *,
     sheet: str | int | None = None,
-    tag_column: str = "标签",
+    tag_column: str = "中文标签",
+    tag_column_en: str = "英文标签",
     grade_column: str = "适合阅读年级",
     separator: str = ", ",
     tag_format: str = "flat",
@@ -1537,6 +1568,20 @@ def tag_excel_books(
 
     if tag_format not in ("flat", "grouped", "junior"):
         raise ValueError(f"不支持的 tag_format: {tag_format!r}（可选: flat / grouped / junior）")
+
+    desc_col_header = (
+        write_description_column.strip() or None
+        if isinstance(write_description_column, str)
+        else ("内容简介" if write_description_column else None)
+    )
+    headers = ["中文简介", "英文简介", tag_column, tag_column_en, grade_column]
+    if desc_col_header:
+        headers.append(desc_col_header)
+    if include_ib_mapping:
+        headers.append(ib_column)
+    normalized = {h.strip().lower() for h in headers}
+    if "" in normalized or len(normalized) != len(headers):
+        raise ValueError("输出列名不能为空或重复，请为简介、标签、年级和 IB 映射指定不同的列名。")
 
     sheet_data = read_xlsx(src, sheet=sheet, header_row=header_row)
     col_map = _resolve_column_mapping(sheet_data.headers)
@@ -1589,18 +1634,16 @@ def tag_excel_books(
         tag_format=tag_format,
         separator=separator,
     )
-    desc_col_header = (
-        write_description_column.strip() or None
-        if isinstance(write_description_column, str)
-        else ("内容简介" if write_description_column else None)
-    )
     columns_to_write: list[tuple[str, dict[int, str], float]] = [
         *(
             [(desc_col_header, {e.row_number: e.description for e in entries if e.description}, 60.0)]
             if desc_col_header
             else []
         ),
-        (tag_column, {e.row_number: e.formatted_tags for e in entries}, 48.0),
+        ("中文简介", {e.row_number: e.description_zh for e in entries}, 60.0),
+        ("英文简介", {e.row_number: e.description_en for e in entries}, 60.0),
+        (tag_column, {e.row_number: e.formatted_tags_zh for e in entries}, 48.0),
+        (tag_column_en, {e.row_number: e.formatted_tags_en for e in entries}, 48.0),
         (grade_column, {e.row_number: e.formatted_reading_grades for e in entries}, 18.0),
         *(
             [(ib_column, {e.row_number: separator.join(e.ib_tags) for e in entries}, 40.0)]
@@ -1678,7 +1721,11 @@ def tag_excel_books(
         output_path=dst,
         sheet_name=written_sheet,
         tag_column=tag_column,
+        tag_column_en=tag_column_en,
         column_letter=col_letter,
+        column_letter_en=written_map[tag_column_en][1],
+        description_zh_column_letter=written_map["中文简介"][1],
+        description_en_column_letter=written_map["英文简介"][1],
         column_index=col_idx,
         total_rows=len(sheet_data.rows),
         tagged_rows=len(entries),

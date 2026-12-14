@@ -394,6 +394,28 @@ class BookTagOutput(BaseModel):
     micro_topics: list[OpenTopic] = Field(default_factory=list)
 
 
+class BilingualBookTagOutput(BookTagOutput):
+    """Excel 打标时，在同一次模型调用中根据原始简介生成双语摘要。"""
+
+    description_zh: str = Field(default="", description="简体中文书籍简介；信息不足时留空")
+    description_en: str = Field(
+        default="", description="Equivalent English synopsis; empty if context is insufficient"
+    )
+
+    @model_validator(mode="after")
+    def _check_descriptions(self) -> BilingualBookTagOutput:
+        if self.insufficient_context:
+            return self
+        if not _CJK_CHAR_RE.search(self.description_zh):
+            raise ValueError("description_zh 必须填写中文简介")
+        if not re.search(r"[A-Za-z]", self.description_en) or _CJK_CHAR_RE.search(self.description_en):
+            raise ValueError("description_en 必须填写英文简介，不要混入中文")
+        for topic in self.micro_topics:
+            if not re.search(r"[A-Za-z]", topic.en) or _CJK_CHAR_RE.search(topic.en):
+                raise ValueError("每个开放主题词都必须提供英文名 en")
+        return self
+
+
 def _validate_tag_output(
     _ctx: RunContext[None],
     output: object,
@@ -553,6 +575,7 @@ class BookTagger:
         self._agent: Agent[None, BookTagOutput] | None = None
         self.model_name: str | None = None
         self.last_usage: TokenUsage = TokenUsage()
+        self.last_descriptions: tuple[str, str] = ("", "")
         if model is not None and (
             isinstance(model, Model) or resolve_harness_model(model)[2]
         ):
@@ -672,12 +695,17 @@ class BookTagger:
         *,
         classification_hint: str | None = None,
         include_ib: bool = False,
+        bilingual_descriptions: bool = False,
     ) -> tuple[list[TagSuggestion], list[str]]:
         self.last_usage = TokenUsage()
+        self.last_descriptions = ("", "")
         raw: list[TagSuggestion] = self._lexile_suggestions(book)
         if self._agent is not None:
             llm_tags, reading_grades = self._llm_suggestions(
-                book, min_score, classification_hint=classification_hint
+                book,
+                min_score,
+                classification_hint=classification_hint,
+                bilingual_descriptions=bilingual_descriptions,
             )
             raw.extend(llm_tags)
         else:
@@ -794,8 +822,9 @@ class BookTagger:
         *,
         classification_hint: str | None = None,
         include_ib: bool = False,
+        bilingual_descriptions: bool = False,
     ) -> list[TagSuggestion]:
-        """自动推断标签与适合阅读年级并写回 ``book``。"""
+        """自动打标并写回年级；可选生成双语简介，保存在 last_descriptions，不改写原文。"""
         suggestions, reading_grades = self._suggest_with_grades(
             book=book,
             corpus=corpus,
@@ -804,6 +833,7 @@ class BookTagger:
             exclude_existing=not overwrite,
             classification_hint=classification_hint,
             include_ib=include_ib,
+            bilingual_descriptions=bilingual_descriptions,
         )
         if reading_grades or overwrite:
             book.readability.reading_grades = reading_grades
@@ -840,6 +870,7 @@ class BookTagger:
         min_score: float,
         *,
         classification_hint: str | None = None,
+        bilingual_descriptions: bool = False,
     ) -> tuple[list[TagSuggestion], list[str]]:
         assert self._agent is not None
         if not book.description.strip():
@@ -847,11 +878,21 @@ class BookTagger:
             return [], []
 
         prompt = _build_book_prompt(book, classification_hint=classification_hint)
-        run_result = self._agent.run_sync(prompt)
+        if bilingual_descriptions:
+            prompt = (
+                "请仅依据原始简介，用自然的简体中文（description_zh）和英文（description_en）"
+                "各写一段内容一致的书籍简介（各 2~4 句）。不添加原文没有的情节、评价或事实，"
+                "不加标题。信息不足时两项都留空。标签依据仍须引用原文。\n" + prompt
+            )
+        run_result = self._agent.run_sync(
+            prompt, output_type=BilingualBookTagOutput if bilingual_descriptions else None
+        )
         self.last_usage = extract_token_usage(run_result, model_name=self.model_name)
         output = run_result.output
         if output.insufficient_context:
             return [], []
+        if isinstance(output, BilingualBookTagOutput):
+            self.last_descriptions = (output.description_zh.strip(), output.description_en.strip())
 
         suggestions: list[TagSuggestion] = []
         if output.content_advisory != "全龄安全":

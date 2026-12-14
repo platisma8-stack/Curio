@@ -461,8 +461,8 @@ class TestBookMetadataHarness(unittest.TestCase):
                 )
                 sheet = read_xlsx(out_xlsx)
                 self.assertIn("塑料污染", sheet.rows[0].cells[4])
-                self.assertEqual(sheet.headers[6], "适合阅读年级")
-                self.assertEqual(sheet.rows[0].cells[6], "G7")
+                self.assertEqual(sheet.headers[9], "适合阅读年级")
+                self.assertEqual(sheet.rows[0].cells[9], "G7")
 
                 audit_data = json.loads(excel_audit.read_text(encoding="utf-8"))
                 self.assertEqual(audit_data["summary"]["enriched_rows"], 1)
