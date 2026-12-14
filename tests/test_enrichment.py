@@ -19,6 +19,7 @@ from curio.enrichment import (
     BookLookupQuery,
     BookMetadataFetcher,
     EnrichedMetadata,
+    HostRequestPacer,
     clean_author,
     clean_isbn,
     clean_title,
@@ -343,6 +344,14 @@ class TestBookMetadataFetcher(unittest.TestCase):
             ) as fetcher2:
                 self.assertIsNone(fetcher2.fetch(isbn="9787300200811"))
             self.assertGreater(call_count, before_expired)
+
+    def test_request_pacer_reserves_separate_slots_per_host(self) -> None:
+        pacer = HostRequestPacer()
+        sleeps: list[float] = []
+        with patch("curio.enrichment.time.monotonic", return_value=10.0):
+            for host in ["a", "b", "a", "a", "b"]:
+                pacer.wait(f"https://{host}.example/books", 0.25, sleeps.append)
+        self.assertEqual(sleeps, [0.25, 0.5, 0.25])
 
     def test_http_429_exponential_backoff_retry(self) -> None:
         sleeps: list[float] = []
