@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import json
 from pathlib import Path
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
@@ -17,6 +19,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from curio.cli import main as cli_main
 from curio.enrichment import BookMetadataFetcher
 from curio.tagging import BookTagger
+from curio.usage import TokenUsage
 from curio.excel import (
     column_index_to_letter,
     column_letter_to_index,
@@ -252,6 +255,63 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                 assert b2_cell is not None
                 self.assertEqual(b2_cell.attrib.get("s"), "1")
 
+    def test_parallel_rows_keep_descriptions_usage_and_audit_in_order(self) -> None:
+        first_started = Event()
+        second_done = Event()
+
+        def fake_http(_fetcher, url):
+            isbn = "9780060850524" if "9780060850524" in url else "9780152047375"
+            return {"items": [{"volumeInfo": {"description": f"Book description for {isbn}"}}]}
+
+        def fake_tag(tagger, book, **kwargs):
+            if book.title == "2":
+                self.assertTrue(first_started.wait(timeout=5))
+            tagger.last_descriptions = (f"简介{book.title}", book.description)
+            tagger.last_usage = TokenUsage(input_tokens=int(book.title))
+            if book.title == "1":
+                first_started.set()
+                self.assertTrue(second_done.wait(timeout=5), "未并发处理第二本书")
+            else:
+                second_done.set()
+            return []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src = Path(tmpdir) / "parallel.xlsx"
+            audit = Path(tmpdir) / "audit.json"
+            cache = Path(tmpdir) / "cache.db"
+            books = [["1", "9780060850524"], ["2", "9780152047375"]]
+            create_xlsx(src, ["Title", "ISBN"], books)
+            with patch.object(BookMetadataFetcher, "_http_get_json", fake_http), patch.object(
+                BookTagger, "auto_tag_book", fake_tag
+            ):
+                result = tag_excel_books(src, agent_model="router", cache_db=cache, audit_log_path=audit)
+            rows = read_xlsx(result.output_path).rows
+            records = json.loads(audit.read_text(encoding="utf-8"))["records"]
+            self.assertEqual(result.total_usage.input_tokens, 3)
+            for (title, isbn), row, record in zip(books, rows, records, strict=True):
+                self.assertEqual(row.cells[3], f"简介{title}")
+                self.assertEqual(row.cells[4], f"Book description for {isbn}")
+                self.assertEqual(record["isbn"], isbn)
+                self.assertEqual(record["tagging_usage"]["input_tokens"], int(title))
+
+            # 并发写入的文件缓存能在下一次串行运行中完整复用。
+            with patch.object(BookMetadataFetcher, "_http_get_json") as http:
+                cached = tag_excel_books(src, agent_model="router", cache_db=cache, workers=1)
+                http.assert_not_called()
+            self.assertEqual(cached.enriched_rows, 2)
+
+    def test_parallel_strict_failure_does_not_write_partial_results(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src = Path(tmpdir) / "strict.xlsx"
+            create_xlsx(src, ["Title"], [["First"], ["Second"]])
+            original = src.read_bytes()
+            with self.assertRaisesRegex(ValueError, "workers"):
+                tag_excel_books(src, workers=0)
+            with patch.object(BookMetadataFetcher, "_http_get_json", return_value=None):
+                with self.assertRaises(LookupError):
+                    tag_excel_books(src, src, agent_model="router", workers=2, require_online_description=True)
+            self.assertEqual(src.read_bytes(), original)
+
     def test_custom_chinese_excel_inplace_update_and_formats(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             xlsx_path = Path(tmpdir) / "books_zh.xlsx"
@@ -390,6 +450,8 @@ class TestExcelTaggingPipeline(unittest.TestCase):
                             str(SAMPLE_EXCEL_PATH),
                             "-o",
                             str(out_path),
+                            "--workers",
+                            "2",
                             "--model",
                             "router",
                         ]

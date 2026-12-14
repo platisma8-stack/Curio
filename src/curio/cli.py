@@ -11,7 +11,7 @@ from curio.enrichment import (
     DEFAULT_CACHE_DB_PATH,
     BookLookupQuery,
 )
-from curio.excel import tag_excel_books
+from curio.excel import DEFAULT_EXCEL_WORKERS, tag_excel_books
 from curio.harness_enrichment import BookMetadataHarness, load_curio_env
 from curio.models import (
     Book,
@@ -601,6 +601,7 @@ def cmd_tag_excel(_repo: LibraryRepository | None, args: argparse.Namespace) -> 
             include_ib_mapping=args.include_ib_mapping,
             ib_column=args.ib_column,
             audit_log_path=args.audit_log,
+            workers=args.workers,
         )
     except (FileNotFoundError, LookupError, ValueError, OSError) as exc:
         print(f"错误：{exc}", file=sys.stderr)
@@ -914,6 +915,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--output",
         type=Path,
         help="输出的 Excel 文件路径（默认在同目录生成 <原文件名>_tagged.xlsx）",
+    )
+    p_excel.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_EXCEL_WORKERS,
+        help=f"同时处理的书目数（默认 {DEFAULT_EXCEL_WORKERS}，设为 1 则串行处理）",
     )
     p_excel.add_argument("--sheet", help="指定工作表名称或 1-based 序号（默认读取首个工作表）")
     p_excel.add_argument("--header-row", type=int, default=1, help="表头所在行号（默认: 1）")

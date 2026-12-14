@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from threading import Lock
 import time
 from typing import Any, Protocol
 import urllib.error
@@ -1032,6 +1033,25 @@ class WikipediaProvider:
 # ============================================================================
 
 
+class HostRequestPacer:
+    """同一批次按站点分配请求时间，等待某个站点时不阻塞其他站点。"""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._next_request: dict[str, float] = {}
+
+    def wait(self, url: str, interval: float, sleep: Callable[[float], None]) -> None:
+        if interval <= 0:
+            return
+        host = urllib.parse.urlsplit(url).hostname or ""
+        with self._lock:
+            now = time.monotonic()
+            slot = max(now, self._next_request.get(host, now))
+            self._next_request[host] = slot + interval
+        if slot > now:
+            sleep(slot - now)
+
+
 class BookMetadataFetcher:
     """基于多源瀑布流与 HTTP 审计追踪的图书简介自动补全客户端。"""
 
@@ -1041,6 +1061,7 @@ class BookMetadataFetcher:
         *,
         google_api_key: str | None = None,
         min_interval_sec: float = 0.5,
+        request_pacer: HostRequestPacer | None = None,
         timeout: float = 8.0,
         negative_ttl_seconds: int = DEFAULT_NEGATIVE_CACHE_TTL_SECONDS,
         user_agent: str = DEFAULT_USER_AGENT,
@@ -1058,7 +1079,7 @@ class BookMetadataFetcher:
         self.user_agent = user_agent
         self._sleep = sleep_func
         self._custom_http_get = http_get
-        self._last_req_ts = 0.0
+        self._request_pacer = request_pacer or HostRequestPacer()
         self._probe_records: list[HttpProbeRecord] = []
 
         self._chinese_providers = tuple(chinese_providers)
@@ -1161,11 +1182,6 @@ class BookMetadataFetcher:
             )
             return result
 
-        if self.min_interval_sec > 0.0 and self._last_req_ts > 0.0:
-            elapsed = time.monotonic() - self._last_req_ts
-            if elapsed < self.min_interval_sec:
-                self._sleep(self.min_interval_sec - elapsed)
-
         is_html_endpoint = "book.douban.com" in url.lower()
         req = urllib.request.Request(
             url,
@@ -1179,9 +1195,9 @@ class BookMetadataFetcher:
             },
         )
         for attempt in range(3):
+            self._request_pacer.wait(url, self.min_interval_sec, self._sleep)
             req_start = time.monotonic()
             try:
-                self._last_req_ts = req_start
                 with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                     raw = resp.read().decode("utf-8", errors="replace")
                     elapsed_ms = (time.monotonic() - req_start) * 1000.0

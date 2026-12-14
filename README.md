@@ -75,6 +75,8 @@ pip install -e .
 
 省略输入路径时，程序会自动读取 `data/` 中的原始参考 Excel（默认优先 `data/Book Data Sample.xlsx`），并输出到同目录下的 `<原文件名>_tagged.xlsx`：
 
+默认同时处理 **4 本**，按原表顺序回写。同一书目网站的请求共享限速。如果模型接口频繁返回 `429`，可用 `--workers 2` 降低并发，或用 `--workers 1` 改回串行。重复处理同一批书时，可用 `--cache-db` 复用简介查询结果（不缓存打标结果）。
+
 默认输出 **中文简介、英文简介、中文标签、英文标签、适合阅读年级** 五列。两列标签使用同一组筛选结果，按相同顺序排列，例如 `经济, 消费行为` 和 `Economics, Consumer Behavior`。再次处理时更新同名列；使用 `--always-append` 可改为追加新列。
 
 双语简介需要配置大模型。线上未命中时，程序会使用表内已有的简介。使用 `--model router`、未配置大模型或模型判定信息不足时，只保留已有原文，缺少的译文留空。`--write-description` 可额外保存打标所用的原始简介，默认列名为「内容简介」。
@@ -82,6 +84,9 @@ pip install -e .
 ```bash
 # 默认分列输出双语简介与标签，同时导出审计日志
 uv run curio tag-excel -o "data/Book Data Sample_tagged.xlsx" --audit-log "audit.json"
+
+# 处理 40 本馆藏样本并保存简介缓存
+uv run curio tag-excel "data/馆藏数据j基于分类号的抽样样本.xlsx" --workers 4 --cache-db "data/metadata.sqlite"
 
 # 显式指定参考 Excel、模型与推理强度（覆盖 .env 配置）
 uv run curio tag-excel "data/Book Data Sample.xlsx" -o "data/Book Data Sample_tagged.xlsx" --write-description --model "openai:gpt-6.1-terra" --reasoning-effort high

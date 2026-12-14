@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import Counter
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import AsyncExitStack, ExitStack
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import io
@@ -17,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from threading import Event, Lock
 from typing import Any
 from xml.dom import minidom
 import xml.etree.ElementTree as ET
@@ -25,6 +29,7 @@ import zipfile
 from curio.enrichment import (
     DEFAULT_CACHE_DB_PATH,
     BookMetadataFetcher,
+    HostRequestPacer,
 )
 from curio.harness_enrichment import BookMetadataHarness, HarnessLookupTrace
 from curio.models import (
@@ -61,6 +66,7 @@ _CLC_RE = re.compile(r"^([A-Z]{1,2})(\d+(?:\.\d+)?)")
 _YEAR_RE = re.compile(r"\b(1[5-9]\d{2}|20\d{2})\b")
 
 DEFAULT_DATA_DIR = Path("data")
+DEFAULT_EXCEL_WORKERS = 4
 
 
 def find_reference_excel(data_dir: str | Path = DEFAULT_DATA_DIR) -> Path:
@@ -1282,6 +1288,9 @@ def _format_tags_for_cell(
     return separator.join(filter(None, map(render, tags)))
 
 
+_TaggedRow = tuple[Book, dict[str, float], ExcelBookTagEntry]
+
+
 def _tag_single_row(
     row: ExcelRow,
     col_map: dict[str, int],
@@ -1293,7 +1302,7 @@ def _tag_single_row(
     metadata_fetcher: BookMetadataHarness | BookMetadataFetcher,
     require_online_description: bool = False,
     include_ib_mapping: bool = False,
-) -> tuple[Book, dict[str, float], ExcelBookTagEntry] | None:
+) -> _TaggedRow | None:
     def _cell(field_name: str) -> str:
         col_idx = col_map.get(field_name)
         return row.cells.get(col_idx, "").strip() if col_idx is not None else ""
@@ -1466,7 +1475,7 @@ def _tag_single_row(
 
 
 def _finalize_batch_entries(
-    raw_items: list[tuple[Book, dict[str, float], ExcelBookTagEntry]],
+    raw_items: list[_TaggedRow],
     tagger: BookTagger,
     *,
     max_tags: int,
@@ -1554,8 +1563,11 @@ def tag_excel_books(
     include_ib_mapping: bool = False,
     ib_column: str = "IB课程映射",
     audit_log_path: str | Path | None = None,
+    workers: int = DEFAULT_EXCEL_WORKERS,
 ) -> ExcelTaggingResult:
-    """读取参考 Excel 表格，强制通过 Pydantic AI Harness 访问线上图书数据库提取简介并打标，输出新 Excel。"""
+    """并发检索简介并打标，按原行序回写。外部注入的客户端或模型实例仅在调用线程使用。"""
+    if workers < 1:
+        raise ValueError("workers 必须为正整数。")
     if not fetch_description:
         raise ValueError("程序已设置为强制通过线上数据库访问书籍简介，不允许关闭 fetch_description。")
 
@@ -1591,45 +1603,81 @@ def tag_excel_books(
             f"当前表头: {sheet_data.header_list}"
         )
 
-    active_tagger = tagger or BookTagger(
-        model=agent_model or ("auto" if metadata_fetcher is None else None),
-        reasoning_effort=reasoning_effort,
-    )
-    owned_fetcher: BookMetadataHarness | None = None
-    active_fetcher = metadata_fetcher
-    if active_fetcher is None:
-        owned_fetcher = BookMetadataHarness(
-            model=agent_model,
-            reasoning_effort=reasoning_effort,
-            enable_web_research=enable_web_research,
-            cache_db=cache_db,
-            google_api_key=google_api_key,
-        )
-        active_fetcher = owned_fetcher
+    # 自定义客户端可能绑定线程或事件循环；内存 SQLite 也必须复用同一连接。
+    if (
+        tagger is not None
+        or metadata_fetcher is not None
+        or str(cache_db) == ":memory:"
+        or (agent_model is not None and not isinstance(agent_model, str))
+    ):
+        workers = 1
+    workers = min(workers, max(1, len(sheet_data.rows)))
+    pacer = HostRequestPacer()
+    pending = iter(enumerate(sheet_data.rows))
+    pending_lock = Lock()
+    stop = Event()
+    results: list[_TaggedRow | None] = [None] * len(sheet_data.rows)
 
-    raw_items: list[tuple[Book, dict[str, float], ExcelBookTagEntry]] = []
-    try:
-        for row in sheet_data.rows:
-            item = _tag_single_row(
-                row=row,
-                col_map=col_map,
-                tagger=active_tagger,
-                corpus=corpus,
-                max_tags=max_tags,
-                min_score=min_score,
-                metadata_fetcher=active_fetcher,
-                require_online_description=require_online_description,
-                include_ib_mapping=include_ib_mapping,
+    def process_rows() -> None:
+        # 每个线程复用自己的 Agent、用量/审计状态和 SQLite 连接，只共享站点限速器。
+        with ExitStack() as stack:
+            runner = stack.enter_context(asyncio.Runner()) if workers > 1 else None
+            active_tagger = tagger or BookTagger(
+                model=agent_model or ("auto" if metadata_fetcher is None else None),
+                reasoning_effort=reasoning_effort,
             )
-            if item is not None:
-                raw_items.append(item)
-    finally:
-        if owned_fetcher is not None:
-            owned_fetcher.close()
+            active_fetcher = metadata_fetcher
+            if active_fetcher is None:
+                active_fetcher = stack.enter_context(
+                    BookMetadataHarness(
+                        model=agent_model,
+                        reasoning_effort=reasoning_effort,
+                        enable_web_research=enable_web_research,
+                        cache_db=cache_db,
+                        google_api_key=google_api_key,
+                        request_pacer=pacer,
+                    )
+                )
+                if runner is not None:
+                    # run_sync 使用线程当前事件循环；在线程退出前先关闭模型连接池。
+                    agents = AsyncExitStack()
+                    stack.callback(lambda: runner.run(agents.aclose()))
+                    runner.run(agents.enter_async_context(active_fetcher.agent))
+                    if active_tagger._agent is not None:
+                        runner.run(agents.enter_async_context(active_tagger._agent))
+
+            while not stop.is_set():
+                with pending_lock:
+                    task = next(pending, None)
+                if task is None:
+                    return
+                index, row = task
+                results[index] = _tag_single_row(
+                    row=row,
+                    col_map=col_map,
+                    tagger=active_tagger,
+                    corpus=corpus,
+                    max_tags=max_tags,
+                    min_score=min_score,
+                    metadata_fetcher=active_fetcher,
+                    require_online_description=require_online_description,
+                    include_ib_mapping=include_ib_mapping,
+                )
+
+    if workers == 1:
+        process_rows()
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(process_rows) for _ in range(workers)]
+            try:
+                for future in as_completed(futures):
+                    future.result()
+            finally:
+                stop.set()
 
     entries = _finalize_batch_entries(
-        raw_items,
-        active_tagger,
+        [item for item in results if item is not None],
+        tagger or BookTagger(),
         max_tags=max_tags,
         tag_format=tag_format,
         separator=separator,
