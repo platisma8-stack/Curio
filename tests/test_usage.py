@@ -220,6 +220,8 @@ class TestEndToEndUsageReporting(unittest.TestCase):
                             prompt = part.content
             if "Brave New World" in prompt:
                 args = {
+                    "description_zh": "这部反乌托邦小说探讨技术和社会。",
+                    "description_en": "A dystopian novel about technology and society.",
                     "reading_grades": ["G10", "G11", "G12"],
                     "controlled_tags": [
                         {"tag": "反乌托邦", "confidence": 0.96, "evidence": "dystopian novel"}
@@ -296,6 +298,9 @@ class TestEndToEndUsageReporting(unittest.TestCase):
             # 第 2 本书（即使 insufficient_context=True 仍统计打标 token）：
             # 检索 (1000 in, 200 out, $0.002) + 打标 (500 in, 100 out, $0.001) = 1500 in, 300 out, $0.003
             e1 = res.entries[1]
+            self.assertIn("反乌托邦", e0.description_zh)
+            self.assertEqual(e1.description_zh, "")
+            self.assertEqual(e1.description_en, e1.description)
             self.assertEqual(e1.usage.input_tokens, 1500)
             self.assertEqual(e1.usage.output_tokens, 300)
             self.assertEqual(e1.usage.cost_usd, Decimal("0.003"))

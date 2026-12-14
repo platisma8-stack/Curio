@@ -10,6 +10,7 @@ Curio 通过「**线上提取真实简介 → 基于简介结构化打标 → �
    - 内置 `OutputGuardrail` 防幻觉护栏：强制要求简介来自真实线上工具调用、满足最小有效长度，并在模糊检索时校验书名重合度，禁止凭空编造。
 2. **基于简介的正交主题打标**
    - **配置了外部大模型时（LLM 结构化输出 + `OutputGuardrail`）**：将书名、作者、语种、蓝思/页数、馆藏分类号参考（仅作消歧提示，不预先占坑）及提取到的简介送入 Pydantic AI Agent，按固定 JSON Schema 输出：
+     - **双语简介**：Excel 批处理时，在同一次打标请求中仅依据原始简介生成内容一致的简体中文和英文简介，标签依据仍引用原文；
      - **核心受控主题/体裁**：严格从简洁正交的中英双语原子词表（不含“与”拼接词）中选择核心标签，禁止造词；
      - **开放主题词**：可选提炼 **0~2 个（宁缺毋滥）**可跨书复用的简洁名词性主题词（中文 2~6 字 / 英文 1~3 词），通过 Schema 校验与 `OutputGuardrail` 强拦截含“与”拼接词、标点问句、局部剧情细节、空泛抽象词，以及与已有标签意思相似或带有相同字段的冲突项；
      - **安全分级护栏**：独立判定 `全龄安全` / `轻度冲突` / `高年级慎读`（非全龄安全自动标记需馆员人工复核），不混入关键词标签列；
@@ -17,7 +18,7 @@ Curio 通过「**线上提取真实简介 → 基于简介结构化打标 → �
      - **依据与拒答约束**：每个标签必须附带置信度与简介原文依据；若简介过短或仅为营销宣传语、缺乏实质内容，则触发拒答（`insufficient_context=true`）留空标签与适合阅读年级。
    - **未配置外部大模型时（离线兜底）**：通过内置路由器提取线上简介，再结合分类号与正交关键词规则从简介中推断标签及适合阅读年级。
 3. **拆分去重、批量收敛与回写**
-   - 输出前自动拆分含“与”拼接词，对意思相似（如 `经济`/`商业`/`管理`）或带有相同字段（如 `数学`/`数学思维`、`政治`/`英国政治`、`人工智能`/`人工智能风险`）的标签仅保留最简洁的 1 个，并过滤批量低置信孤立开放词，严格限制**每本书最多 5 个标签**，回写标签列与「适合阅读年级」列至目标 Excel（可选通过 `--include-ib-mapping` 输出独立的按学段互斥 `IB课程映射` 列，不污染关键词标签）。
+   - 输出前自动拆分含“与”拼接词，对意思相似（如 `经济`/`商业`/`管理`）或带有相同字段（如 `数学`/`数学思维`、`政治`/`英国政治`、`人工智能`/`人工智能风险`）的标签仅保留最简洁的 1 个，并过滤批量低置信孤立开放词，严格限制**每本书最多 5 个标签**，将中英文简介、标签与适合阅读年级分列写入目标 Excel（可选通过 `--include-ib-mapping` 输出独立的按学段互斥 `IB课程映射` 列，不污染关键词标签）。
 
 ---
 
@@ -74,15 +75,19 @@ pip install -e .
 
 省略输入路径时，程序会自动读取 `data/` 中的原始参考 Excel（默认优先 `data/Book Data Sample.xlsx`），并输出到同目录下的 `<原文件名>_tagged.xlsx`：
 
+默认输出 **中文简介、英文简介、中文标签、英文标签、适合阅读年级** 五列。两列标签使用同一组筛选结果，按相同顺序排列，例如 `经济, 消费行为` 和 `Economics, Consumer Behavior`。再次处理时更新同名列；使用 `--always-append` 可改为追加新列。
+
+双语简介需要配置大模型。线上未命中时，程序会使用表内已有的简介。使用 `--model router`、未配置大模型或模型判定信息不足时，只保留已有原文，缺少的译文留空。`--write-description` 可额外保存打标所用的原始简介，默认列名为「内容简介」。
+
 ```bash
-# 默认批量打标，同时回写线上简介列并导出审计日志
-uv run curio tag-excel -o "data/Book Data Sample_tagged.xlsx" --write-description --audit-log "audit.json"
+# 默认分列输出双语简介与标签，同时导出审计日志
+uv run curio tag-excel -o "data/Book Data Sample_tagged.xlsx" --audit-log "audit.json"
 
 # 显式指定参考 Excel、模型与推理强度（覆盖 .env 配置）
 uv run curio tag-excel "data/Book Data Sample.xlsx" -o "data/Book Data Sample_tagged.xlsx" --write-description --model "openai:gpt-6.1-terra" --reasoning-effort high
 
 # 自定义标签列名与展示格式（flat / grouped / junior）
-uv run curio tag-excel "data/Book Data Sample.xlsx" --tag-column "Curio标签" --tag-format grouped
+uv run curio tag-excel "data/Book Data Sample.xlsx" --tag-column "Curio中文标签" --tag-column-en "Curio英文标签" --tag-format grouped
 ```
 
 > 若使用 `venv + pip` 安装并已激活虚拟环境，去掉命令前缀 `uv run` 直接运行 `curio tag-excel ...` 即可。

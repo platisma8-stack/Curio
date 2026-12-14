@@ -608,10 +608,10 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
             self.assertEqual(result.enriched_rows, 3)
             self.assertTrue(all(e.online_lookup_attempted for e in result.entries))
             self.assertEqual(result.description_column, "内容简介")
-            # 原表第 4 列即为「内容简介」，应原地更新第 4 列，标签追加在第 5 列 E，适合阅读年级追加在第 6 列 F
+            # 原表的「内容简介」原地更新，双语简介和标签另列保存。
             self.assertEqual(result.description_column_letter, "D")
-            self.assertEqual(result.column_letter, "E")
-            self.assertEqual(result.grade_column_letter, "F")
+            self.assertEqual(result.column_letter, "G")
+            self.assertEqual(result.grade_column_letter, "I")
 
             # 第 1 行因线上简介命中了「人工智能」「计算机」「生态」等简洁双语标签
             row1 = result.entries[0]
@@ -637,14 +637,15 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
 
             sheet = read_xlsx(out_xlsx)
             self.assertEqual(sheet.headers[4], "内容简介")
-            self.assertEqual(sheet.headers[5], "标签")
-            self.assertEqual(sheet.headers[6], "适合阅读年级")
+            self.assertEqual(sheet.header_list[4:], ["中文简介", "英文简介", "中文标签", "英文标签", "适合阅读年级"])
+            self.assertEqual(sheet.rows[0].cells[5], row1.description)
+            self.assertEqual(sheet.rows[0].cells[6], "")
             self.assertIn("塑料污染", sheet.rows[0].cells[4])
             self.assertIn("战争残酷", sheet.rows[1].cells[4])
             self.assertIn("经济学与商业思维", sheet.rows[2].cells[4])
-            self.assertEqual(sheet.rows[0].cells[6], "G7")
-            self.assertEqual(sheet.rows[1].cells[6], "G9,G10,G11,G12")
-            self.assertEqual(sheet.rows[2].cells[6], "G9,G10,G11,G12")
+            self.assertEqual(sheet.rows[0].cells[9], "G7")
+            self.assertEqual(sheet.rows[1].cells[9], "G9,G10,G11,G12")
+            self.assertEqual(sheet.rows[2].cells[9], "G9,G10,G11,G12")
 
             # 严格模式下若线上未命中简介应抛出 LookupError
             with BookMetadataFetcher(cache_db=None, http_get=lambda _u: None) as empty_fetcher:
@@ -656,7 +657,7 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
                         require_online_description=True,
                     )
 
-            # 若原表没有简介列且指定 write_description_column=True，应自动新增两列（内容简介 + 标签）
+            # 若原表没有简介列且指定 write_description_column=True，额外新增原文列。
             no_desc_col_xlsx = Path(tmpdir) / "books_minimal.xlsx"
             no_desc_out = Path(tmpdir) / "books_minimal_out.xlsx"
             create_xlsx(
@@ -673,14 +674,14 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
                     corpus=None,
                 )
             self.assertEqual(res_min.description_column_letter, "D")
-            self.assertEqual(res_min.column_letter, "E")
-            self.assertEqual(res_min.grade_column_letter, "F")
+            self.assertEqual(res_min.column_letter, "G")
+            self.assertEqual(res_min.grade_column_letter, "I")
             min_sheet = read_xlsx(no_desc_out)
             self.assertEqual(min_sheet.headers[4], "内容简介")
-            self.assertEqual(min_sheet.headers[5], "标签")
-            self.assertEqual(min_sheet.headers[6], "适合阅读年级")
+            self.assertEqual(min_sheet.headers[7], "中文标签")
+            self.assertEqual(min_sheet.headers[8], "英文标签")
             self.assertIn("塑料污染", min_sheet.rows[0].cells[4])
-            self.assertEqual(min_sheet.rows[0].cells[6], "G7")
+            self.assertEqual(min_sheet.rows[0].cells[9], "G7")
 
             # find_reference_excel 应忽略 *_tagged.xlsx 和临时锁文件，仅定位原始参考 Excel
             ref_dir = Path(tmpdir) / "ref_data"
@@ -827,10 +828,10 @@ class TestEnrichmentIntegrationWithExcelAndCli(unittest.TestCase):
                 self.assertIn("简介回写列 D（内容简介）", buf_excel.getvalue())
                 out_sheet = read_xlsx(out_xlsx)
                 self.assertEqual(out_sheet.headers[4], "内容简介")
-                self.assertEqual(out_sheet.headers[5], "标签")
-                self.assertEqual(out_sheet.headers[6], "适合阅读年级")
+                self.assertEqual(out_sheet.headers[7], "中文标签")
+                self.assertEqual(out_sheet.headers[8], "英文标签")
                 self.assertIn("塑料污染", out_sheet.rows[0].cells[4])
-                self.assertEqual(out_sheet.rows[0].cells[6], "G7")
+                self.assertEqual(out_sheet.rows[0].cells[9], "G7")
 
 
 if __name__ == "__main__":
